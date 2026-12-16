@@ -67,8 +67,26 @@ function MobileJobDetails() {
           <p className="text-sm font-semibold leading-5 text-warning">{job.changeRequest.count} change request</p>
           <p className="text-[13px] leading-[18px]">{job.changeRequest.text}</p>
         </div>
-        <button type="button" className="shrink-0 text-sm font-semibold leading-5 text-warning">
+        <button
+          type="button"
+          onClick={() => navigate('/owner/jobs/amara/change-request')}
+          className="shrink-0 text-sm font-semibold leading-5 text-warning"
+        >
           Review
+        </button>
+      </Notice>
+
+      <Notice tone="danger" className="mt-3 flex items-center gap-3 p-3.5">
+        <div className="min-w-px flex-1">
+          <p className="text-sm font-semibold leading-5 text-danger">{job.dispute.count} disputed item</p>
+          <p className="text-[13px] leading-[18px]">{job.dispute.text}</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => navigate('/owner/jobs/amara/dispute')}
+          className="shrink-0 text-sm font-semibold leading-5 text-danger"
+        >
+          Respond
         </button>
       </Notice>
 
@@ -200,8 +218,24 @@ function DesktopJobDetails() {
           <Notice tone="warning" className="p-5">
             <p className="text-sm font-semibold leading-5 text-warning">{job.changeRequest.count} change request</p>
             <p className="mt-2 text-sm leading-5">{job.changeRequest.text}</p>
-            <button type="button" className="mt-2.5 text-sm font-semibold leading-5 text-warning">
+            <button
+              type="button"
+              onClick={() => navigate('/owner/jobs/amara/change-request')}
+              className="mt-2.5 text-sm font-semibold leading-5 text-warning"
+            >
               Review request
+            </button>
+          </Notice>
+
+          <Notice tone="danger" className="p-5">
+            <p className="text-sm font-semibold leading-5 text-danger">{job.dispute.count} disputed item</p>
+            <p className="mt-2 text-sm leading-5">{job.dispute.text}</p>
+            <button
+              type="button"
+              onClick={() => navigate('/owner/jobs/amara/dispute')}
+              className="mt-2.5 text-sm font-semibold leading-5 text-danger"
+            >
+              Respond to dispute
             </button>
           </Notice>
 

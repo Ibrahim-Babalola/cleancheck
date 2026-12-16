@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { Grow, MobileScreen } from '../../components/layout/MobileScreen'
 import { ScreenHeader } from '../../components/layout/ScreenHeader'
 import { Divider, RoomTitle } from '../../components/layout/Section'
@@ -16,7 +17,8 @@ const TABS = ['Before', 'Checklist', 'After'] as const
 type Tab = (typeof TABS)[number]
 
 export default function JobDay() {
-  const [tab, setTab] = useState<Tab>('Checklist')
+  const { state } = useLocation()
+  const [tab, setTab] = useState<Tab>(state?.tab === 'After' ? 'After' : 'Checklist')
   const [doneCount, setDoneCount] = useState(jobDay.doneCount)
   const checklistFinished = doneCount >= jobDay.totalCount
 

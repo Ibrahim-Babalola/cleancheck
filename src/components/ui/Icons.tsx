@@ -83,3 +83,11 @@ export function SentIcon(props: IconProps) {
     </svg>
   )
 }
+
+export function CloseIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 11 11" fill="none" aria-hidden {...props}>
+      <path d="M0 0 11 11M11 0 0 11" stroke="#0f1f1e" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  )
+}

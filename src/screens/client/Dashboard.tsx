@@ -71,7 +71,7 @@ function MobileDashboard() {
         ))}
       </Card>
 
-      <Button variant="secondary" className="mt-6" onClick={() => navigate('/client/review')}>
+      <Button variant="secondary" className="mt-6" onClick={() => navigate('/client/request-change')}>
         Request a change
       </Button>
       <p className="mt-2.5 text-center text-xs leading-4 text-ink-soft">
@@ -82,6 +82,7 @@ function MobileDashboard() {
 }
 
 function DesktopDashboard() {
+  const navigate = useNavigate()
   const [kitchen, ...others] = clientRooms
 
   return (
@@ -94,7 +95,7 @@ function DesktopDashboard() {
             <span className="text-[13px] leading-[18px] text-ink-soft">{job.approvedAt}</span>
           </div>
         </div>
-        <Button variant="secondary" fullWidth={false} className="w-[190px]">
+        <Button variant="secondary" fullWidth={false} className="w-[190px]" onClick={() => navigate('/client/request-change')}>
           Request a change
         </Button>
       </div>

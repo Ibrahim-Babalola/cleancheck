@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { OwnerDesktopShell } from '../../components/layout/DesktopShell'
 import { MobileScreen } from '../../components/layout/MobileScreen'
@@ -6,6 +7,7 @@ import { Button } from '../../components/ui/Button'
 import { Card, Notice } from '../../components/ui/Card'
 import { ClientStatusChip } from '../../components/ui/ClientStatusChip'
 import { business, clients } from '../../data/mockData'
+import AddClientModal from './AddClientModal'
 import type { ClientStatus } from '../../data/types'
 import { useIsDesktop } from '../../lib/useMediaQuery'
 
@@ -93,7 +95,7 @@ const statCards: Array<{ label: string; status: ClientStatus }> = [
 ]
 
 function DesktopDashboard({ emailConfirmed }: { emailConfirmed: boolean }) {
-  const navigate = useNavigate()
+  const [adding, setAdding] = useState(false)
   const waiting = clients.filter((client) => client.status === 'link-sent').length
 
   return (
@@ -105,7 +107,7 @@ function DesktopDashboard({ emailConfirmed }: { emailConfirmed: boolean }) {
             {clients.length} clients · {waiting} waiting for photos
           </p>
         </div>
-        <Button fullWidth={false} className="w-[170px]" disabled={!emailConfirmed} onClick={() => navigate('/owner/clients/new')}>
+        <Button fullWidth={false} className="w-[170px]" disabled={!emailConfirmed} onClick={() => setAdding(true)}>
           Add client
         </Button>
       </div>
@@ -152,6 +154,7 @@ function DesktopDashboard({ emailConfirmed }: { emailConfirmed: boolean }) {
           </tbody>
         </table>
       </Card>
+      {adding && <AddClientModal onClose={() => setAdding(false)} />}
     </OwnerDesktopShell>
   )
 }

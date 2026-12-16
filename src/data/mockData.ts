@@ -25,6 +25,23 @@ export const job = {
   approvedAt: 'Approved 12 Dec, 10:42',
   clientLink: 'cleancheck.app/c/8f2k…9xq',
   changeRequest: { count: 1, text: 'Amara asked to add: clean inside the oven' },
+  dispute: { count: 1, text: 'Amara disputed: clean inside fridge' },
+}
+
+/** What the client asked for in the change request shown to the owner. */
+export const changeRequestDetail = {
+  item: 'Clean inside the oven',
+  room: 'Kitchen',
+  requestedAt: '14 Dec, 09:15',
+  note: 'The oven is very greasy. Could you do it on the same day as the rest?',
+}
+
+/** The item the client disputed after the job, shown to the owner. */
+export const disputeDetail = {
+  item: 'Clean inside fridge',
+  room: 'Kitchen',
+  comment: 'The bottom shelf still has stains.',
+  photoCheck: 'The AI found little change on the bottom shelf.',
 }
 
 /** Rooms and approved checklist shown on the owner's job details screen. */

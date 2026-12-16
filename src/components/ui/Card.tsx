@@ -6,11 +6,12 @@ export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return <div className={cn('rounded-2xl border border-line bg-surface', className)} {...props} />
 }
 
-type NoticeTone = 'warning' | 'brand'
+type NoticeTone = 'warning' | 'brand' | 'danger'
 
 const noticeTones: Record<NoticeTone, string> = {
   warning: 'bg-warning-soft',
   brand: 'bg-primary-soft',
+  danger: 'bg-danger-soft',
 }
 
 /** Coloured banner (e.g. "Confirm your email to add clients"). */
