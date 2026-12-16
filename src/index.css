@@ -1,0 +1,45 @@
+@import 'tailwindcss';
+
+/*
+ * Design tokens — mirrors the "Colors" variable collection in the Figma file.
+ * Change a value here and every screen updates.
+ */
+@theme {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+
+  --color-page: #f4f7f7;
+  --color-surface: #ffffff;
+  --color-muted: #e6eeed;
+
+  --color-primary: #0d9488;
+  --color-primary-soft: #e0f5f2;
+  --color-on-primary: #ffffff;
+
+  --color-success-soft: #dcf5e5;
+  --color-warning-soft: #fef1d6;
+  --color-danger-soft: #fde4e4;
+
+  --color-line: #dce5e3;
+  --color-line-strong: #b3c3c0;
+
+  --color-ink: #0f1f1e;
+  --color-ink-soft: #5a6c69;
+  --color-brand: #0b7a70;
+  --color-success: #157a3c;
+  --color-warning: #9a5b00;
+  --color-danger: #c42b2b;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    @apply bg-page font-sans text-ink antialiased;
+  }
+  button {
+    @apply cursor-pointer;
+  }
+}

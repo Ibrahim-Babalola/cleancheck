@@ -1,0 +1,48 @@
+import { Link, useNavigate } from 'react-router-dom'
+import { Grow, MobileScreen } from '../../components/layout/MobileScreen'
+import { Button } from '../../components/ui/Button'
+import { LogoMark } from '../../components/ui/Icons'
+import { TextField } from '../../components/ui/TextField'
+
+export default function SignUp() {
+  const navigate = useNavigate()
+
+  return (
+    <MobileScreen topPadding="tall">
+      <div className="flex items-center gap-2.5">
+        <LogoMark className="size-9" />
+        <p className="text-[22px] font-bold leading-[26px]">CleanCheck</p>
+      </div>
+
+      <h1 className="mt-9 text-[26px] font-bold leading-8">Create your account</h1>
+      <p className="mt-2 text-[15px] leading-[22px] text-ink-soft">
+        Set up your cleaning business and start sending clients a photo link.
+      </p>
+
+      <form
+        className="mt-7 flex flex-col gap-4"
+        onSubmit={(event) => {
+          event.preventDefault()
+          navigate('/owner/confirm-email')
+        }}
+      >
+        <TextField label="Full name" placeholder="Your name" autoComplete="name" />
+        <TextField label="Email" type="email" placeholder="you@yourbusiness.com" autoComplete="email" />
+        <TextField label="Password" type="password" placeholder="At least 8 characters" autoComplete="new-password" />
+        <Button type="submit" className="mt-2">
+          Create account
+        </Button>
+      </form>
+
+      <p className="mt-3 text-center text-xs leading-4 text-ink-soft">By continuing you agree to our Terms and Privacy Policy.</p>
+
+      <Grow />
+      <p className="mt-8 flex justify-center gap-1.5 text-sm leading-5">
+        <span className="text-ink-soft">Already have an account?</span>
+        <Link to="/owner/login" className="font-semibold text-brand">
+          Log in
+        </Link>
+      </p>
+    </MobileScreen>
+  )
+}

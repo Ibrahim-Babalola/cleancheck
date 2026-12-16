@@ -1,0 +1,50 @@
+import type { ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import { business } from '../../data/mockData'
+import { LogoMark } from '../ui/Icons'
+
+/** Owner desktop frame: 248px sidebar plus a scrolling main area. */
+export function OwnerDesktopShell({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex min-h-full bg-page">
+      <aside className="sticky top-0 flex h-screen w-[248px] shrink-0 flex-col border-r border-line bg-surface px-5 py-7">
+        <div className="flex items-center gap-2.5">
+          <LogoMark className="size-9" />
+          <span className="text-[22px] font-bold leading-[26px]">CleanCheck</span>
+        </div>
+
+        <nav className="mt-8">
+          <Link
+            to="/owner/dashboard"
+            className="flex h-10 items-center rounded-[10px] bg-primary-soft px-3.5 text-sm font-semibold text-brand"
+          >
+            Clients
+          </Link>
+        </nav>
+
+        <div className="mt-auto border-t border-line pt-3.5">
+          <p className="text-sm font-semibold leading-5">{business.name}</p>
+          <p className="text-xs leading-4 text-ink-soft">{business.ownerEmail}</p>
+          <Link to="/owner/login" className="mt-2.5 block text-[13px] font-medium leading-[18px] text-ink-soft">
+            Log out
+          </Link>
+        </div>
+      </aside>
+
+      <main className="min-w-0 flex-1 px-12 py-10">{children}</main>
+    </div>
+  )
+}
+
+/** Client desktop frame: slim top bar and a centred 1040px content column. */
+export function ClientDesktopShell({ children, clientName }: { children: ReactNode; clientName: string }) {
+  return (
+    <div className="min-h-full bg-page">
+      <header className="flex h-[61px] items-center justify-between border-b border-line bg-surface px-12">
+        <span className="text-xl font-bold leading-6">{business.name}</span>
+        <span className="text-sm font-medium leading-5 text-ink-soft">{clientName}</span>
+      </header>
+      <main className="mx-auto w-full max-w-[1040px] py-10">{children}</main>
+    </div>
+  )
+}
