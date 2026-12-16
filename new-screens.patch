@@ -1,0 +1,738 @@
+From 2fae8c00b3a97899dcf0c05f00640f027fcf463a Mon Sep 17 00:00:00 2001
+From: CleanCheck <dev@cleancheck.local>
+Date: Wed, 16 Dec 2026 08:04:53 +0000
+Subject: [PATCH] Add change request, dispute response, Add client pop-up and
+ client change-request screens
+
+---
+ src/App.tsx                           |  6 ++
+ src/components/layout/OwnerPage.tsx   | 19 ++++++
+ src/components/ui/Card.tsx            |  3 +-
+ src/components/ui/Icons.tsx           |  8 +++
+ src/components/ui/Modal.tsx           | 45 +++++++++++++
+ src/components/ui/TextArea.tsx        | 26 ++++++++
+ src/data/mockData.ts                  | 17 +++++
+ src/screens/client/Dashboard.tsx      |  5 +-
+ src/screens/client/RequestChange.tsx  | 96 +++++++++++++++++++++++++++
+ src/screens/owner/AddClientModal.tsx  | 39 +++++++++++
+ src/screens/owner/ChangeRequest.tsx   | 94 ++++++++++++++++++++++++++
+ src/screens/owner/Dashboard.tsx       |  7 +-
+ src/screens/owner/DisputeResponse.tsx | 88 ++++++++++++++++++++++++
+ src/screens/owner/JobDay.tsx          |  4 +-
+ src/screens/owner/JobDetails.tsx      | 38 ++++++++++-
+ 15 files changed, 487 insertions(+), 8 deletions(-)
+ create mode 100644 src/components/layout/OwnerPage.tsx
+ create mode 100644 src/components/ui/Modal.tsx
+ create mode 100644 src/components/ui/TextArea.tsx
+ create mode 100644 src/screens/client/RequestChange.tsx
+ create mode 100644 src/screens/owner/AddClientModal.tsx
+ create mode 100644 src/screens/owner/ChangeRequest.tsx
+ create mode 100644 src/screens/owner/DisputeResponse.tsx
+
+diff --git a/src/App.tsx b/src/App.tsx
+index 591dd9b..f5220ef 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -4,12 +4,15 @@ import ExpiredLink from './screens/client/ExpiredLink'
+ import PhotoCapture from './screens/client/PhotoCapture'
+ import Processing from './screens/client/Processing'
+ import QuestionsChecklist from './screens/client/QuestionsChecklist'
++import RequestChange from './screens/client/RequestChange'
+ import ReviewApprove from './screens/client/ReviewApprove'
+ import ReviewCleaning from './screens/client/ReviewCleaning'
+ import ReviewSent from './screens/client/ReviewSent'
+ import AddClient from './screens/owner/AddClient'
++import ChangeRequest from './screens/owner/ChangeRequest'
+ import ConfirmEmail from './screens/owner/ConfirmEmail'
+ import OwnerDashboard from './screens/owner/Dashboard'
++import DisputeResponse from './screens/owner/DisputeResponse'
+ import JobDay from './screens/owner/JobDay'
+ import JobDetails from './screens/owner/JobDetails'
+ import Login from './screens/owner/Login'
+@@ -34,12 +37,15 @@ export default function App() {
+       <Route path="/owner/clients/new" element={<AddClient />} />
+       <Route path="/owner/jobs/:clientId" element={<JobDetails />} />
+       <Route path="/owner/jobs/:clientId/day" element={<JobDay />} />
++      <Route path="/owner/jobs/:clientId/change-request" element={<ChangeRequest />} />
++      <Route path="/owner/jobs/:clientId/dispute" element={<DisputeResponse />} />
+ 
+       <Route path="/client/photos" element={<PhotoCapture />} />
+       <Route path="/client/processing" element={<Processing />} />
+       <Route path="/client/checklist" element={<QuestionsChecklist />} />
+       <Route path="/client/approve" element={<ReviewApprove />} />
+       <Route path="/client/dashboard" element={<ClientDashboard />} />
++      <Route path="/client/request-change" element={<RequestChange />} />
+       <Route path="/client/review" element={<ReviewCleaning />} />
+       <Route path="/client/review-sent" element={<ReviewSent />} />
+       <Route path="/client/expired" element={<ExpiredLink />} />
+diff --git a/src/components/layout/OwnerPage.tsx b/src/components/layout/OwnerPage.tsx
+new file mode 100644
+index 0000000..8a6b205
+--- /dev/null
++++ b/src/components/layout/OwnerPage.tsx
+@@ -0,0 +1,19 @@
++import type { ReactNode } from 'react'
++import { useIsDesktop } from '../../lib/useMediaQuery'
++import { OwnerDesktopShell } from './DesktopShell'
++import { MobileScreen } from './MobileScreen'
++
++/**
++ * Wraps a single-task owner screen: the mobile layout on phones, and the same
++ * content in a centred column inside the owner sidebar on desktop.
++ */
++export function OwnerPage({ children }: { children: ReactNode }) {
++  if (useIsDesktop()) {
++    return (
++      <OwnerDesktopShell>
++        <div className="mx-auto flex max-w-[520px] flex-col">{children}</div>
++      </OwnerDesktopShell>
++    )
++  }
++  return <MobileScreen>{children}</MobileScreen>
++}
+diff --git a/src/components/ui/Card.tsx b/src/components/ui/Card.tsx
+index fda1329..d51e859 100644
+--- a/src/components/ui/Card.tsx
++++ b/src/components/ui/Card.tsx
+@@ -6,11 +6,12 @@ export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
+   return <div className={cn('rounded-2xl border border-line bg-surface', className)} {...props} />
+ }
+ 
+-type NoticeTone = 'warning' | 'brand'
++type NoticeTone = 'warning' | 'brand' | 'danger'
+ 
+ const noticeTones: Record<NoticeTone, string> = {
+   warning: 'bg-warning-soft',
+   brand: 'bg-primary-soft',
++  danger: 'bg-danger-soft',
+ }
+ 
+ /** Coloured banner (e.g. "Confirm your email to add clients"). */
+diff --git a/src/components/ui/Icons.tsx b/src/components/ui/Icons.tsx
+index c55d581..46654b1 100644
+--- a/src/components/ui/Icons.tsx
++++ b/src/components/ui/Icons.tsx
+@@ -83,3 +83,11 @@ export function SentIcon(props: IconProps) {
+     </svg>
+   )
+ }
++
++export function CloseIcon(props: IconProps) {
++  return (
++    <svg viewBox="0 0 11 11" fill="none" aria-hidden {...props}>
++      <path d="M0 0 11 11M11 0 0 11" stroke="#0f1f1e" strokeWidth="2" strokeLinecap="round" />
++    </svg>
++  )
++}
+diff --git a/src/components/ui/Modal.tsx b/src/components/ui/Modal.tsx
+new file mode 100644
+index 0000000..0c4d99b
+--- /dev/null
++++ b/src/components/ui/Modal.tsx
+@@ -0,0 +1,45 @@
++import type { ReactNode } from 'react'
++import { useEffect } from 'react'
++import { CloseIcon } from './Icons'
++
++interface ModalProps {
++  title: string
++  onClose: () => void
++  children: ReactNode
++}
++
++/** Centred dialog over a dimmed page. Closes on Escape or a click on the dimmed area. */
++export function Modal({ title, onClose, children }: ModalProps) {
++  useEffect(() => {
++    const onKeyDown = (event: KeyboardEvent) => {
++      if (event.key === 'Escape') onClose()
++    }
++    window.addEventListener('keydown', onKeyDown)
++    return () => window.removeEventListener('keydown', onKeyDown)
++  }, [onClose])
++
++  return (
++    <div className="fixed inset-0 z-50 flex items-center justify-center p-6">
++      <div className="absolute inset-0 bg-ink/45" onClick={onClose} aria-hidden />
++      <div
++        role="dialog"
++        aria-modal="true"
++        aria-label={title}
++        className="relative w-full max-w-[480px] rounded-[20px] border border-line bg-surface p-8 shadow-[0_24px_48px_-8px_rgba(15,31,30,0.22)]"
++      >
++        <div className="flex items-center justify-between">
++          <h2 className="text-2xl font-bold leading-8">{title}</h2>
++          <button
++            type="button"
++            aria-label="Close"
++            onClick={onClose}
++            className="flex size-9 items-center justify-center rounded-full border border-line bg-surface"
++          >
++            <CloseIcon className="size-[11px]" />
++          </button>
++        </div>
++        {children}
++      </div>
++    </div>
++  )
++}
+diff --git a/src/components/ui/TextArea.tsx b/src/components/ui/TextArea.tsx
+new file mode 100644
+index 0000000..a63c38a
+--- /dev/null
++++ b/src/components/ui/TextArea.tsx
+@@ -0,0 +1,26 @@
++import type { TextareaHTMLAttributes } from 'react'
++import { useId } from 'react'
++
++interface TextAreaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
++  label: string
++}
++
++/** Multi-line version of TextField, styled the same way. */
++export function TextArea({ label, id, rows = 4, ...props }: TextAreaProps) {
++  const generatedId = useId()
++  const inputId = id ?? generatedId
++
++  return (
++    <div className="flex w-full flex-col gap-2">
++      <label htmlFor={inputId} className="text-[13px] font-medium leading-4 text-ink-soft">
++        {label}
++      </label>
++      <textarea
++        id={inputId}
++        rows={rows}
++        className="w-full resize-none rounded-xl border-[1.5px] border-line bg-surface px-4 py-3.5 text-base leading-[22px] text-ink outline-none transition-colors placeholder:text-ink-soft focus:border-primary"
++        {...props}
++      />
++    </div>
++  )
++}
+diff --git a/src/data/mockData.ts b/src/data/mockData.ts
+index f8f5ebc..a50f34b 100644
+--- a/src/data/mockData.ts
++++ b/src/data/mockData.ts
+@@ -25,6 +25,23 @@ export const job = {
+   approvedAt: 'Approved 12 Dec, 10:42',
+   clientLink: 'cleancheck.app/c/8f2k…9xq',
+   changeRequest: { count: 1, text: 'Amara asked to add: clean inside the oven' },
++  dispute: { count: 1, text: 'Amara disputed: clean inside fridge' },
++}
++
++/** What the client asked for in the change request shown to the owner. */
++export const changeRequestDetail = {
++  item: 'Clean inside the oven',
++  room: 'Kitchen',
++  requestedAt: '14 Dec, 09:15',
++  note: 'The oven is very greasy. Could you do it on the same day as the rest?',
++}
++
++/** The item the client disputed after the job, shown to the owner. */
++export const disputeDetail = {
++  item: 'Clean inside fridge',
++  room: 'Kitchen',
++  comment: 'The bottom shelf still has stains.',
++  photoCheck: 'The AI found little change on the bottom shelf.',
+ }
+ 
+ /** Rooms and approved checklist shown on the owner's job details screen. */
+diff --git a/src/screens/client/Dashboard.tsx b/src/screens/client/Dashboard.tsx
+index d3309df..a6d670d 100644
+--- a/src/screens/client/Dashboard.tsx
++++ b/src/screens/client/Dashboard.tsx
+@@ -71,7 +71,7 @@ function MobileDashboard() {
+         ))}
+       </Card>
+ 
+-      <Button variant="secondary" className="mt-6" onClick={() => navigate('/client/review')}>
++      <Button variant="secondary" className="mt-6" onClick={() => navigate('/client/request-change')}>
+         Request a change
+       </Button>
+       <p className="mt-2.5 text-center text-xs leading-4 text-ink-soft">
+@@ -82,6 +82,7 @@ function MobileDashboard() {
+ }
+ 
+ function DesktopDashboard() {
++  const navigate = useNavigate()
+   const [kitchen, ...others] = clientRooms
+ 
+   return (
+@@ -94,7 +95,7 @@ function DesktopDashboard() {
+             <span className="text-[13px] leading-[18px] text-ink-soft">{job.approvedAt}</span>
+           </div>
+         </div>
+-        <Button variant="secondary" fullWidth={false} className="w-[190px]">
++        <Button variant="secondary" fullWidth={false} className="w-[190px]" onClick={() => navigate('/client/request-change')}>
+           Request a change
+         </Button>
+       </div>
+diff --git a/src/screens/client/RequestChange.tsx b/src/screens/client/RequestChange.tsx
+new file mode 100644
+index 0000000..be87fc0
+--- /dev/null
++++ b/src/screens/client/RequestChange.tsx
+@@ -0,0 +1,96 @@
++import { useState } from 'react'
++import { useNavigate } from 'react-router-dom'
++import { ClientDesktopShell } from '../../components/layout/DesktopShell'
++import { Grow } from '../../components/layout/MobileScreen'
++import { ScreenHeader } from '../../components/layout/ScreenHeader'
++import { Button } from '../../components/ui/Button'
++import { Notice } from '../../components/ui/Card'
++import { SentIcon } from '../../components/ui/Icons'
++import { PillTabs } from '../../components/ui/PillTabs'
++import { TextArea } from '../../components/ui/TextArea'
++import { TextField } from '../../components/ui/TextField'
++import { business, clientRooms, job } from '../../data/mockData'
++import { useIsDesktop } from '../../lib/useMediaQuery'
++
++const rooms = clientRooms.map((room) => room.name)
++
++/** Client form for asking for something outside the approved checklist. */
++export default function RequestChange() {
++  const navigate = useNavigate()
++  const isDesktop = useIsDesktop()
++  const [room, setRoom] = useState(rooms[0])
++  const [item, setItem] = useState('')
++  const [note, setNote] = useState('')
++  const [sent, setSent] = useState(false)
++  const firstName = job.client.name.split(' ')[0]
++
++  const content = sent ? (
++    <div className="mx-auto flex w-full max-w-[430px] flex-col items-center px-6 pt-14 text-center">
++      <SentIcon className="size-[88px]" />
++      <h1 className="mt-6 text-[26px] font-bold leading-8">Request sent</h1>
++      <p className="mt-2.5 text-[15px] leading-[22px] text-ink-soft">
++        Thanks, {firstName}. {business.name} will look at “{item}” and confirm with you before anything changes. It may cost
++        extra.
++      </p>
++      <Button className="mt-8" onClick={() => navigate('/client/dashboard')}>
++        Back to your cleaning
++      </Button>
++    </div>
++  ) : (
++    <form
++      className="mx-auto flex min-h-full w-full max-w-[430px] flex-col px-6 pb-8"
++      onSubmit={(event) => {
++        event.preventDefault()
++        setSent(true)
++      }}
++    >
++      <ScreenHeader title="Request a change" backTo="/client/dashboard" />
++      <p className="mt-5 text-[15px] leading-[22px] text-ink-soft">
++        Tell {business.name} what else you’d like cleaned. Your approved checklist stays as it is.
++      </p>
++
++      <div className="mt-6 flex flex-col gap-2">
++        <p className="text-[13px] font-medium leading-4 text-ink-soft">Which room?</p>
++        <PillTabs tabs={rooms} active={room} onChange={setRoom} />
++      </div>
++
++      <div className="mt-5 flex flex-col gap-4">
++        <TextField
++          label="What would you like added?"
++          placeholder="e.g. Clean inside the microwave"
++          value={item}
++          onChange={(event) => setItem(event.target.value)}
++          required
++        />
++        <TextArea
++          label="Anything we should know? (optional)"
++          rows={3}
++          placeholder="e.g. It hasn’t been cleaned in a while."
++          value={note}
++          onChange={(event) => setNote(event.target.value)}
++        />
++      </div>
++
++      <Notice tone="warning" className="mt-5 flex flex-col gap-1">
++        <p className="text-sm font-semibold leading-5 text-warning">This may cost extra</p>
++        <p className="text-[13px] leading-[18px]">
++          Changes outside the checklist may cost more. {business.name} will confirm with you first.
++        </p>
++      </Notice>
++
++      <Grow />
++      <Button type="submit" className="mt-6" disabled={item.trim() === ''}>
++        Send request
++      </Button>
++      <Button type="button" variant="secondary" className="mt-3" onClick={() => navigate('/client/dashboard')}>
++        Cancel
++      </Button>
++    </form>
++  )
++
++  return isDesktop ? (
++    <ClientDesktopShell clientName={job.client.name}>{content}</ClientDesktopShell>
++  ) : (
++    <div className="min-h-full bg-page pt-8">{content}</div>
++  )
++}
+diff --git a/src/screens/owner/AddClientModal.tsx b/src/screens/owner/AddClientModal.tsx
+new file mode 100644
+index 0000000..43b3dfc
+--- /dev/null
++++ b/src/screens/owner/AddClientModal.tsx
+@@ -0,0 +1,39 @@
++import { Button } from '../../components/ui/Button'
++import { Modal } from '../../components/ui/Modal'
++import { TextField } from '../../components/ui/TextField'
++
++/** Desktop version of Add client: a pop-up over the dimmed dashboard. */
++export default function AddClientModal({ onClose }: { onClose: () => void }) {
++  return (
++    <Modal title="Add client" onClose={onClose}>
++      <p className="mt-5 text-sm leading-5 text-ink-soft">
++        Enter your client’s details. We’ll email them a private link to photograph their rooms.
++      </p>
++
++      <form
++        className="mt-5 flex flex-col gap-4"
++        onSubmit={(event) => {
++          event.preventDefault()
++          onClose()
++        }}
++      >
++        <TextField label="Client name" placeholder="Full name" required autoFocus />
++        <TextField label="Client email" type="email" placeholder="name@example.com" required />
++
++        <div className="rounded-xl bg-primary-soft px-4 py-3.5">
++          <p className="text-[13px] font-semibold leading-4 text-brand">What happens next</p>
++          <p className="mt-1 text-[13px] leading-[18px]">
++            Your client photographs each room, then AI drafts a checklist for them to approve.
++          </p>
++        </div>
++
++        <div className="mt-1 flex gap-3">
++          <Button type="button" variant="secondary" onClick={onClose}>
++            Cancel
++          </Button>
++          <Button type="submit">Send link</Button>
++        </div>
++      </form>
++    </Modal>
++  )
++}
+diff --git a/src/screens/owner/ChangeRequest.tsx b/src/screens/owner/ChangeRequest.tsx
+new file mode 100644
+index 0000000..3e801ed
+--- /dev/null
++++ b/src/screens/owner/ChangeRequest.tsx
+@@ -0,0 +1,94 @@
++import { useState } from 'react'
++import { useNavigate } from 'react-router-dom'
++import { Grow } from '../../components/layout/MobileScreen'
++import { OwnerPage } from '../../components/layout/OwnerPage'
++import { ScreenHeader } from '../../components/layout/ScreenHeader'
++import { Button } from '../../components/ui/Button'
++import { Card, Notice } from '../../components/ui/Card'
++import { StatusChip } from '../../components/ui/StatusChip'
++import { TextArea } from '../../components/ui/TextArea'
++import { changeRequestDetail, job } from '../../data/mockData'
++
++type Decision = 'accepted' | 'declined' | null
++
++/** Owner view of a client's change request: accept it into the checklist, or decline it. */
++export default function ChangeRequest() {
++  const navigate = useNavigate()
++  const [decision, setDecision] = useState<Decision>(null)
++  const [note, setNote] = useState('')
++  const firstName = job.client.name.split(' ')[0]
++  const backToJob = '/owner/jobs/amara'
++
++  return (
++    <OwnerPage>
++      <ScreenHeader title="Change request" backTo={backToJob} />
++
++      <Card className="mt-5 flex items-center justify-between gap-3 px-4 py-3.5">
++        <div className="min-w-px">
++          <p className="text-base font-semibold leading-[22px]">{job.client.name}</p>
++          <p className="text-[13px] leading-[18px] text-ink-soft">{job.client.email}</p>
++        </div>
++        <StatusChip label={decision === 'accepted' ? 'Accepted' : decision === 'declined' ? 'Declined' : 'Change request'} tone={decision === 'accepted' ? 'success' : decision === 'declined' ? 'neutral' : 'warning'} />
++      </Card>
++
++      <Card className="mt-4 flex flex-col gap-3.5 p-[18px]">
++        <p className="text-[13px] font-semibold leading-4 text-ink-soft">What {firstName} asked for</p>
++        <p className="text-xl font-bold leading-6">{changeRequestDetail.item}</p>
++        <div className="flex items-center gap-2.5">
++          <StatusChip label={changeRequestDetail.room} tone="neutral" />
++          <span className="text-xs leading-4 text-ink-soft">Requested {changeRequestDetail.requestedAt}</span>
++        </div>
++        <div className="rounded-[10px] bg-page p-3">
++          <p className="text-[11px] font-medium leading-[14px] text-ink-soft">{firstName}’s note</p>
++          <p className="mt-1 text-sm leading-5">{changeRequestDetail.note}</p>
++        </div>
++      </Card>
++
++      {decision === null ? (
++        <>
++          <Notice tone="brand" className="mt-4 flex flex-col gap-1.5">
++            <p className="text-sm font-semibold leading-5 text-brand">Pricing stays outside CleanCheck</p>
++            <p className="text-[13px] leading-[18px]">
++              Agree any extra cost with {firstName} directly. Accepting adds this to the approved checklist, tagged “Client added”.
++            </p>
++          </Notice>
++
++          <div className="mt-4">
++            <TextArea
++              label={`Note to ${firstName} (optional)`}
++              rows={3}
++              placeholder="e.g. Happy to do this on the day for an extra fee."
++              value={note}
++              onChange={(event) => setNote(event.target.value)}
++            />
++          </div>
++
++          <Grow />
++          <Button className="mt-6" onClick={() => setDecision('accepted')}>
++            Accept and add to checklist
++          </Button>
++          <Button variant="secondary" className="mt-3 text-danger!" onClick={() => setDecision('declined')}>
++            Decline request
++          </Button>
++        </>
++      ) : (
++        <>
++          <Notice tone={decision === 'accepted' ? 'brand' : 'warning'} className="mt-4 flex flex-col gap-1.5">
++            <p className={decision === 'accepted' ? 'text-sm font-semibold leading-5 text-brand' : 'text-sm font-semibold leading-5 text-warning'}>
++              {decision === 'accepted' ? 'Added to the approved checklist' : 'Request declined'}
++            </p>
++            <p className="text-[13px] leading-[18px]">
++              {decision === 'accepted'
++                ? `“${changeRequestDetail.item}” now shows in ${changeRequestDetail.room} as Client added. ${firstName} has been told.`
++                : `${firstName} has been told this isn’t part of the approved checklist.`}
++            </p>
++          </Notice>
++          <Grow />
++          <Button className="mt-6" onClick={() => navigate(backToJob)}>
++            Back to job details
++          </Button>
++        </>
++      )}
++    </OwnerPage>
++  )
++}
+diff --git a/src/screens/owner/Dashboard.tsx b/src/screens/owner/Dashboard.tsx
+index 9ecaff1..fe7522e 100644
+--- a/src/screens/owner/Dashboard.tsx
++++ b/src/screens/owner/Dashboard.tsx
+@@ -1,3 +1,4 @@
++import { useState } from 'react'
+ import { Link, useNavigate } from 'react-router-dom'
+ import { OwnerDesktopShell } from '../../components/layout/DesktopShell'
+ import { MobileScreen } from '../../components/layout/MobileScreen'
+@@ -6,6 +7,7 @@ import { Button } from '../../components/ui/Button'
+ import { Card, Notice } from '../../components/ui/Card'
+ import { ClientStatusChip } from '../../components/ui/ClientStatusChip'
+ import { business, clients } from '../../data/mockData'
++import AddClientModal from './AddClientModal'
+ import type { ClientStatus } from '../../data/types'
+ import { useIsDesktop } from '../../lib/useMediaQuery'
+ 
+@@ -93,7 +95,7 @@ const statCards: Array<{ label: string; status: ClientStatus }> = [
+ ]
+ 
+ function DesktopDashboard({ emailConfirmed }: { emailConfirmed: boolean }) {
+-  const navigate = useNavigate()
++  const [adding, setAdding] = useState(false)
+   const waiting = clients.filter((client) => client.status === 'link-sent').length
+ 
+   return (
+@@ -105,7 +107,7 @@ function DesktopDashboard({ emailConfirmed }: { emailConfirmed: boolean }) {
+             {clients.length} clients · {waiting} waiting for photos
+           </p>
+         </div>
+-        <Button fullWidth={false} className="w-[170px]" disabled={!emailConfirmed} onClick={() => navigate('/owner/clients/new')}>
++        <Button fullWidth={false} className="w-[170px]" disabled={!emailConfirmed} onClick={() => setAdding(true)}>
+           Add client
+         </Button>
+       </div>
+@@ -152,6 +154,7 @@ function DesktopDashboard({ emailConfirmed }: { emailConfirmed: boolean }) {
+           </tbody>
+         </table>
+       </Card>
++      {adding && <AddClientModal onClose={() => setAdding(false)} />}
+     </OwnerDesktopShell>
+   )
+ }
+diff --git a/src/screens/owner/DisputeResponse.tsx b/src/screens/owner/DisputeResponse.tsx
+new file mode 100644
+index 0000000..ae4b4c0
+--- /dev/null
++++ b/src/screens/owner/DisputeResponse.tsx
+@@ -0,0 +1,88 @@
++import { useState } from 'react'
++import { useNavigate } from 'react-router-dom'
++import { Grow } from '../../components/layout/MobileScreen'
++import { OwnerPage } from '../../components/layout/OwnerPage'
++import { ScreenHeader } from '../../components/layout/ScreenHeader'
++import { Button } from '../../components/ui/Button'
++import { Card, Notice } from '../../components/ui/Card'
++import { PhotoPlaceholder } from '../../components/ui/PhotoTile'
++import { StatusChip } from '../../components/ui/StatusChip'
++import { TextArea } from '../../components/ui/TextArea'
++import { disputeDetail, job } from '../../data/mockData'
++
++/** Owner view of an item the client disputed: reply, or retake the after photo. */
++export default function DisputeResponse() {
++  const navigate = useNavigate()
++  const [reply, setReply] = useState('')
++  const [sent, setSent] = useState(false)
++  const firstName = job.client.name.split(' ')[0]
++  const backToJob = '/owner/jobs/amara'
++
++  return (
++    <OwnerPage>
++      <ScreenHeader title="Disputed item" backTo={backToJob} />
++
++      <Card className="mt-5 flex items-center justify-between gap-3 p-4">
++        <div className="min-w-px">
++          <p className="text-[17px] font-bold leading-[22px]">{disputeDetail.item}</p>
++          <p className="text-[13px] leading-[18px] text-ink-soft">
++            {disputeDetail.room} · {job.client.name}
++          </p>
++        </div>
++        <StatusChip label={sent ? 'Reply sent' : 'Awaiting reply'} tone={sent ? 'success' : 'warning'} />
++      </Card>
++
++      <div className="mt-4 flex flex-col gap-2.5">
++        <p className="text-[13px] font-semibold leading-4 text-ink-soft">Before and after</p>
++        <div className="flex gap-3">
++          <PhotoPlaceholder label="Before" className="h-[104px] rounded-xl text-[13px]" />
++          <PhotoPlaceholder label="After" className="h-[104px] rounded-xl text-[13px]" />
++        </div>
++      </div>
++
++      <Notice tone="danger" className="mt-4 flex flex-col gap-1 px-4 py-3.5">
++        <p className="text-xs font-semibold leading-4 text-danger">{firstName}’s comment</p>
++        <p className="text-[15px] leading-5">{disputeDetail.comment}</p>
++      </Notice>
++
++      <Card className="mt-3 flex flex-col gap-1 px-4 py-3.5">
++        <p className="text-[13px] font-semibold leading-4">Photo check · advisory only</p>
++        <p className="text-[13px] leading-[18px] text-ink-soft">
++          {disputeDetail.photoCheck} {firstName}’s review is what counts.
++        </p>
++      </Card>
++
++      {sent ? (
++        <>
++          <Notice tone="brand" className="mt-4 flex flex-col gap-1.5">
++            <p className="text-sm font-semibold leading-5 text-brand">Reply sent to {firstName}</p>
++            <p className="text-[13px] leading-[18px]">The item stays open until {firstName} signs it off.</p>
++          </Notice>
++          <Grow />
++          <Button className="mt-6" onClick={() => navigate(backToJob)}>
++            Back to job details
++          </Button>
++        </>
++      ) : (
++        <>
++          <div className="mt-4">
++            <TextArea
++              label={`Reply to ${firstName}`}
++              rows={4}
++              placeholder="Tell Amara what you’ll do, e.g. I’ll redo the bottom shelf."
++              value={reply}
++              onChange={(event) => setReply(event.target.value)}
++            />
++          </div>
++          <Grow />
++          <Button className="mt-6" disabled={reply.trim() === ''} onClick={() => setSent(true)}>
++            Send reply
++          </Button>
++          <Button variant="secondary" className="mt-3" onClick={() => navigate('/owner/jobs/amara/day', { state: { tab: 'After' } })}>
++            Retake after photo
++          </Button>
++        </>
++      )}
++    </OwnerPage>
++  )
++}
+diff --git a/src/screens/owner/JobDay.tsx b/src/screens/owner/JobDay.tsx
+index c1d261d..6a9fa60 100644
+--- a/src/screens/owner/JobDay.tsx
++++ b/src/screens/owner/JobDay.tsx
+@@ -1,4 +1,5 @@
+ import { useState } from 'react'
++import { useLocation } from 'react-router-dom'
+ import { Grow, MobileScreen } from '../../components/layout/MobileScreen'
+ import { ScreenHeader } from '../../components/layout/ScreenHeader'
+ import { Divider, RoomTitle } from '../../components/layout/Section'
+@@ -16,7 +17,8 @@ const TABS = ['Before', 'Checklist', 'After'] as const
+ type Tab = (typeof TABS)[number]
+ 
+ export default function JobDay() {
+-  const [tab, setTab] = useState<Tab>('Checklist')
++  const { state } = useLocation()
++  const [tab, setTab] = useState<Tab>(state?.tab === 'After' ? 'After' : 'Checklist')
+   const [doneCount, setDoneCount] = useState(jobDay.doneCount)
+   const checklistFinished = doneCount >= jobDay.totalCount
+ 
+diff --git a/src/screens/owner/JobDetails.tsx b/src/screens/owner/JobDetails.tsx
+index f5996a3..4760228 100644
+--- a/src/screens/owner/JobDetails.tsx
++++ b/src/screens/owner/JobDetails.tsx
+@@ -67,11 +67,29 @@ function MobileJobDetails() {
+           <p className="text-sm font-semibold leading-5 text-warning">{job.changeRequest.count} change request</p>
+           <p className="text-[13px] leading-[18px]">{job.changeRequest.text}</p>
+         </div>
+-        <button type="button" className="shrink-0 text-sm font-semibold leading-5 text-warning">
++        <button
++          type="button"
++          onClick={() => navigate('/owner/jobs/amara/change-request')}
++          className="shrink-0 text-sm font-semibold leading-5 text-warning"
++        >
+           Review
+         </button>
+       </Notice>
+ 
++      <Notice tone="danger" className="mt-3 flex items-center gap-3 p-3.5">
++        <div className="min-w-px flex-1">
++          <p className="text-sm font-semibold leading-5 text-danger">{job.dispute.count} disputed item</p>
++          <p className="text-[13px] leading-[18px]">{job.dispute.text}</p>
++        </div>
++        <button
++          type="button"
++          onClick={() => navigate('/owner/jobs/amara/dispute')}
++          className="shrink-0 text-sm font-semibold leading-5 text-danger"
++        >
++          Respond
++        </button>
++      </Notice>
++
+       <div className="mt-6">
+         <SectionHeader title="Client photos" trailing={<span className="text-sm font-medium leading-5 text-ink-soft">{totalPhotos} photos</span>} />
+       </div>
+@@ -200,11 +218,27 @@ function DesktopJobDetails() {
+           <Notice tone="warning" className="p-5">
+             <p className="text-sm font-semibold leading-5 text-warning">{job.changeRequest.count} change request</p>
+             <p className="mt-2 text-sm leading-5">{job.changeRequest.text}</p>
+-            <button type="button" className="mt-2.5 text-sm font-semibold leading-5 text-warning">
++            <button
++              type="button"
++              onClick={() => navigate('/owner/jobs/amara/change-request')}
++              className="mt-2.5 text-sm font-semibold leading-5 text-warning"
++            >
+               Review request
+             </button>
+           </Notice>
+ 
++          <Notice tone="danger" className="p-5">
++            <p className="text-sm font-semibold leading-5 text-danger">{job.dispute.count} disputed item</p>
++            <p className="mt-2 text-sm leading-5">{job.dispute.text}</p>
++            <button
++              type="button"
++              onClick={() => navigate('/owner/jobs/amara/dispute')}
++              className="mt-2.5 text-sm font-semibold leading-5 text-danger"
++            >
++              Respond to dispute
++            </button>
++          </Notice>
++
+           <Card className="p-[21px]">
+             <p className="text-sm font-semibold leading-5">Client link</p>
+             <div className="mt-2.5 flex items-center gap-2">
+-- 
+2.43.0
+
