@@ -1,0 +1,24 @@
+import { useCallback, useEffect, useState } from 'react'
+import type { Client, ClientStatus } from '../../data/types'
+import { api } from '../../lib/api'
+
+interface Row { id: string; name: string; email: string; status: ClientStatus; linkSentAt: number | null }
+
+function activity({ linkSentAt }: Row) {
+  if (!linkSentAt) return 'Link not emailed yet'
+  const days = Math.floor((Date.now() - linkSentAt) / 86_400_000)
+  return `Link sent ${days === 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`}`
+}
+
+export function useClients() {
+  const [clients, setClients] = useState<Client[]>()
+  const [error, setError] = useState('')
+  const reload = useCallback(() => {
+    api<{ clients: Row[] }>('/clients').then(
+      (data) => setClients(data.clients.map((row) => ({ ...row, activity: activity(row) }))),
+      (e: Error) => setError(e.message),
+    )
+  }, [])
+  useEffect(reload, [reload])
+  return { clients, error, reload }
+}

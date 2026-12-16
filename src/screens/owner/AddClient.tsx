@@ -5,6 +5,8 @@ import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { TextField } from '../../components/ui/TextField'
 
+import { useInvite, UnsentLink } from './useInvite'
+
 const steps = [
   'Your client gets a link by email',
   'They photograph each room or area',
@@ -13,6 +15,7 @@ const steps = [
 
 export default function AddClient() {
   const navigate = useNavigate()
+  const { submit, error, busy, unsent } = useInvite(() => navigate('/owner/dashboard'))
 
   return (
     <MobileScreen>
@@ -24,14 +27,13 @@ export default function AddClient() {
       <form
         id="add-client-form"
         className="mt-6 flex flex-col gap-4"
-        onSubmit={(event) => {
-          event.preventDefault()
-          navigate('/owner/dashboard')
-        }}
+        onSubmit={submit}
       >
-        <TextField label="Client name" placeholder="Amara Okafor" required />
-        <TextField label="Client email" type="email" placeholder="client@example.com" required />
+        <TextField label="Client name" name="name" placeholder="Amara Okafor" required />
+        <TextField label="Client email" name="email" type="email" placeholder="client@example.com" required />
       </form>
+      {error && <p role="alert" className="mt-3 text-sm text-warning">{error}</p>}
+      {unsent && <UnsentLink link={unsent} />}
 
       <Card className="mt-6 flex flex-col gap-3.5 p-[18px]">
         <p className="text-sm font-semibold leading-[18px] text-ink-soft">What happens next</p>
@@ -46,11 +48,11 @@ export default function AddClient() {
       </Card>
 
       <Grow />
-      <Button type="submit" form="add-client-form" className="mt-6">
+      <Button disabled={busy || !!unsent} type="submit" form="add-client-form" className="mt-6">
         Send link
       </Button>
-      <Button variant="secondary" className="mt-3" onClick={() => navigate(-1)}>
-        Cancel
+      <Button variant="secondary" className="mt-3" onClick={() => navigate('/owner/dashboard')}>
+        {unsent ? 'Done' : 'Cancel'}
       </Button>
     </MobileScreen>
   )

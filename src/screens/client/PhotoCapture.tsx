@@ -15,7 +15,7 @@ interface SavedRoom {
   photos: number
 }
 
-export default function PhotoCapture() {
+export default function PhotoCapture({ businessName = business.name }: { businessName?: string }) {
   const navigate = useNavigate()
   const [rooms, setRooms] = useState<SavedRoom[]>([
     { name: 'Living room', photos: 3 },
@@ -35,7 +35,7 @@ export default function PhotoCapture() {
 
   return (
     <MobileScreen>
-      <p className="text-[13px] leading-[18px] text-ink-soft">{business.name}</p>
+      <p className="text-[13px] leading-[18px] text-ink-soft">{businessName}</p>
       <h1 className="mt-0.5 text-[26px] font-bold leading-8">Photograph your space</h1>
 
       <div className="mt-4">

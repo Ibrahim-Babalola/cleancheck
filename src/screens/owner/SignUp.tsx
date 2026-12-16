@@ -1,3 +1,6 @@
+import { useState } from 'react'
+import { api, formValues } from '../../lib/api'
+import { useSession } from '../../lib/session'
 import { Link, useNavigate } from 'react-router-dom'
 import { Grow, MobileScreen } from '../../components/layout/MobileScreen'
 import { Button } from '../../components/ui/Button'
@@ -6,6 +9,9 @@ import { TextField } from '../../components/ui/TextField'
 
 export default function SignUp() {
   const navigate = useNavigate()
+  const { refresh } = useSession()
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
 
   return (
     <MobileScreen topPadding="tall">
@@ -23,13 +29,19 @@ export default function SignUp() {
         className="mt-7 flex flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault()
-          navigate('/owner/confirm-email')
+          setError('')
+          setBusy(true)
+          api<{ emailSent: boolean }>('/auth/sign-up', formValues(event.currentTarget)).then(
+            async ({ emailSent }) => { await refresh(); navigate('/owner/confirm-email', { state: { emailSent } }) },
+            (e: Error) => { setError(e.message); setBusy(false) },
+          )
         }}
       >
-        <TextField label="Full name" placeholder="Your name" autoComplete="name" />
-        <TextField label="Email" type="email" placeholder="you@yourbusiness.com" autoComplete="email" />
-        <TextField label="Password" type="password" placeholder="At least 8 characters" autoComplete="new-password" />
-        <Button type="submit" className="mt-2">
+        <TextField label="Full name" name="name" required placeholder="Your name" autoComplete="name" />
+        <TextField label="Email" name="email" required type="email" placeholder="you@yourbusiness.com" autoComplete="email" />
+        <TextField label="Password" name="password" required minLength={8} type="password" placeholder="At least 8 characters" autoComplete="new-password" />
+        {error && <p role="alert" className="text-sm text-warning">{error}</p>}
+        <Button disabled={busy} type="submit" className="mt-2">
           Create account
         </Button>
       </form>

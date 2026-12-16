@@ -6,33 +6,54 @@ import { SectionHeader } from '../../components/layout/Section'
 import { Button } from '../../components/ui/Button'
 import { Card, Notice } from '../../components/ui/Card'
 import { ClientStatusChip } from '../../components/ui/ClientStatusChip'
-import { business, clients } from '../../data/mockData'
+import { api } from '../../lib/api'
+import { initials, useSession } from '../../lib/session'
+import { useClients } from './useClients'
 import AddClientModal from './AddClientModal'
 import type { ClientStatus } from '../../data/types'
 import { useIsDesktop } from '../../lib/useMediaQuery'
 
-interface DashboardProps {
-  /** When false the owner cannot add clients yet (email not confirmed). */
-  emailConfirmed?: boolean
+export default function Dashboard() {
+  const isDesktop = useIsDesktop()
+  const { owner } = useSession()
+  const emailConfirmed = !!owner?.emailConfirmed
+  return isDesktop ? <DesktopDashboard emailConfirmed={emailConfirmed} /> : <MobileDashboard emailConfirmed={emailConfirmed} />
 }
 
-export default function Dashboard({ emailConfirmed = true }: DashboardProps) {
-  const isDesktop = useIsDesktop()
-  return isDesktop ? <DesktopDashboard emailConfirmed={emailConfirmed} /> : <MobileDashboard emailConfirmed={emailConfirmed} />
+/** Resends the confirmation email and says what happened. */
+function ResendButton() {
+  const [label, setLabel] = useState('Resend email')
+  return (
+    <button
+      type="button"
+      className="mt-0.5 self-start text-sm font-semibold leading-5 text-warning"
+      onClick={() =>
+        api<{ emailSent: boolean }>('/auth/resend', {}).then(
+          ({ emailSent }) => setLabel(emailSent ? 'Email sent' : 'Could not send email'),
+          (e: Error) => setLabel(e.message),
+        )
+      }
+    >
+      {label}
+    </button>
+  )
 }
 
 function MobileDashboard({ emailConfirmed }: { emailConfirmed: boolean }) {
   const navigate = useNavigate()
+  const { owner, refresh } = useSession()
+  const { clients = [], error } = useClients()
+  const logOut = () => api('/auth/logout', {}).then(refresh)
 
   return (
     <MobileScreen>
       <div className="flex items-center justify-between">
         <div className="flex flex-col gap-0.5">
-          <p className="text-[13px] leading-[18px] text-ink-soft">{business.name}</p>
+          <p className="text-[13px] leading-[18px] text-ink-soft">{owner?.businessName}</p>
           <h1 className="text-[28px] font-bold leading-[34px]">Clients</h1>
         </div>
         <div className="flex size-10 items-center justify-center rounded-[20px] bg-primary-soft text-sm font-bold leading-[18px] text-brand">
-          {business.initials}
+          {initials(owner?.businessName ?? '')}
         </div>
       </div>
 
@@ -44,6 +65,7 @@ function MobileDashboard({ emailConfirmed }: { emailConfirmed: boolean }) {
           <div className="mt-6">
             <SectionHeader title="All clients" trailing={<span className="text-sm font-medium leading-5 text-ink-soft">{clients.length}</span>} />
           </div>
+          {error && <p role="alert" className="mt-3 text-sm text-warning">{error}</p>}
           <ul className="mt-3 flex flex-col gap-3">
             {clients.map((client) => (
               <li key={client.id}>
@@ -66,11 +88,9 @@ function MobileDashboard({ emailConfirmed }: { emailConfirmed: boolean }) {
           <Notice tone="warning" className="mt-5 flex flex-col gap-1.5">
             <p className="text-sm font-semibold leading-5 text-warning">Confirm your email to add clients</p>
             <p className="text-[13px] leading-[18px]">
-              We sent a link to {business.ownerEmail}. Adding clients unlocks once it’s confirmed.
+              We sent a link to {owner?.email}. Adding clients unlocks once it’s confirmed.
             </p>
-            <button type="button" className="mt-0.5 self-start text-sm font-semibold leading-5 text-warning">
-              Resend email
-            </button>
+            <ResendButton />
           </Notice>
           <Button className="mt-4" disabled>
             Add client
@@ -83,6 +103,7 @@ function MobileDashboard({ emailConfirmed }: { emailConfirmed: boolean }) {
           </Card>
         </>
       )}
+      <button type="button" onClick={logOut} className="mt-8 self-center text-sm font-medium text-ink-soft">Log out</button>
     </MobileScreen>
   )
 }
@@ -96,6 +117,7 @@ const statCards: Array<{ label: string; status: ClientStatus }> = [
 
 function DesktopDashboard({ emailConfirmed }: { emailConfirmed: boolean }) {
   const [adding, setAdding] = useState(false)
+  const { clients = [], error, reload } = useClients()
   const waiting = clients.filter((client) => client.status === 'link-sent').length
 
   return (
@@ -111,6 +133,14 @@ function DesktopDashboard({ emailConfirmed }: { emailConfirmed: boolean }) {
           Add client
         </Button>
       </div>
+
+      {!emailConfirmed && (
+        <Notice tone="warning" className="mt-5 flex flex-col gap-1.5">
+          <p className="text-sm font-semibold">Confirm your email to add clients</p>
+          <ResendButton />
+        </Notice>
+      )}
+      {error && <p role="alert" className="mt-4 text-sm text-warning">{error}</p>}
 
       <div className="mt-7 grid grid-cols-4 gap-4">
         {statCards.map(({ label, status }) => (
@@ -154,7 +184,7 @@ function DesktopDashboard({ emailConfirmed }: { emailConfirmed: boolean }) {
           </tbody>
         </table>
       </Card>
-      {adding && <AddClientModal onClose={() => setAdding(false)} />}
+      {adding && <AddClientModal onClose={() => { setAdding(false); reload() }} />}
     </OwnerDesktopShell>
   )
 }

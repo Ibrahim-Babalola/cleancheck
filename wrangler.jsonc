@@ -1,0 +1,16 @@
+{
+  "name": "cleancheck",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-10",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "cleancheck-db", "database_id": "70c6c706-2eb1-4fdf-99bd-0f0481ce549b", "migrations_dir": "migrations" }
+  ],
+  "observability": { "enabled": true },
+  "keep_vars": true
+}

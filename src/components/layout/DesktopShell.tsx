@@ -1,10 +1,13 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { business } from '../../data/mockData'
+import { api } from '../../lib/api'
+import { useSession } from '../../lib/session'
 import { LogoMark } from '../ui/Icons'
 
 /** Owner desktop frame: 248px sidebar plus a scrolling main area. */
 export function OwnerDesktopShell({ children }: { children: ReactNode }) {
+  const { owner, refresh } = useSession()
   return (
     <div className="flex min-h-full bg-page">
       <aside className="sticky top-0 flex h-screen w-[248px] shrink-0 flex-col border-r border-line bg-surface px-5 py-7">
@@ -23,9 +26,9 @@ export function OwnerDesktopShell({ children }: { children: ReactNode }) {
         </nav>
 
         <div className="mt-auto border-t border-line pt-3.5">
-          <p className="text-sm font-semibold leading-5">{business.name}</p>
-          <p className="text-xs leading-4 text-ink-soft">{business.ownerEmail}</p>
-          <Link to="/owner/login" className="mt-2.5 block text-[13px] font-medium leading-[18px] text-ink-soft">
+          <p className="text-sm font-semibold leading-5">{owner?.businessName}</p>
+          <p className="text-xs leading-4 text-ink-soft">{owner?.email}</p>
+          <Link to="/owner/login" onClick={() => api('/auth/logout', {}).then(refresh)} className="mt-2.5 block text-[13px] font-medium leading-[18px] text-ink-soft">
             Log out
           </Link>
         </div>
