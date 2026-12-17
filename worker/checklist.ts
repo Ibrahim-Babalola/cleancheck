@@ -4,7 +4,7 @@ export interface AiEnv { DB: D1Database; ANTHROPIC_API_KEY?: string; AI_MODEL?: 
 export interface RoomList {
   id: string
   name: string
-  tasks: string[]
+  items: { id: string; text: string; source: 'ai' | 'question' | 'you'; selected: boolean; done: boolean }[]
   questions: { question: string; task: string; answer: boolean | null }[]
   limitations: string[]
 }
@@ -63,28 +63,32 @@ export async function generateChecklist(env: AiEnv, clientId: string) {
   const rooms = (await listRooms(env.DB, clientId)).filter((room) => room.photos.length)
   const groups = Array.from({ length: Math.ceil(rooms.length / 5) }, (_, i) => rooms.slice(i * 5, i * 5 + 5))
   const answers = (await Promise.all(groups.map((group) => askAi(env, group)))).flat()
+  const previous = await readChecklist(env.DB, clientId)
   const result: RoomList[] = rooms.map(({ id, name }) => {
     const found = answers.find((answer) => answer.room_id === id)
     if (!found) throw new Error(`AI left out room ${id}`)
-    return { id, name, tasks: found.tasks, limitations: found.limitations, questions: found.questions.map((q) => ({ ...q, answer: null })) }
+    // Tasks the client typed survive a new draft.
+    const typed = previous?.find((r) => r.id === id)?.items.filter((i) => i.source === 'you') ?? []
+    return { id, name, items: [...found.tasks.map(aiItem), ...typed], limitations: found.limitations, questions: found.questions.map((q) => ({ ...q, answer: null })) }
   })
   await saveChecklist(env.DB, clientId, result)
   return result
 }
 
-const saveChecklist = (db: D1Database, clientId: string, rooms: RoomList[]) =>
+const aiItem = (text: string, index: number) => ({ id: `a${index}`, text, source: 'ai' as const, selected: true, done: false })
+
+export const saveChecklist = (db: D1Database, clientId: string, rooms: RoomList[]) =>
   db.prepare('INSERT OR REPLACE INTO checklists (client_id, data, created_at) VALUES (?, ?, ?)').bind(clientId, JSON.stringify(rooms), Date.now()).run()
 
 export async function readChecklist(db: D1Database, clientId: string) {
   const row = await db.prepare('SELECT data FROM checklists WHERE client_id = ?').bind(clientId).first<{ data: string }>()
-  return row ? (JSON.parse(row.data) as RoomList[]) : null
-}
-
-export async function answerQuestion(db: D1Database, clientId: string, body: { roomId?: string; index?: number; answer?: unknown }) {
-  const rooms = await readChecklist(db, clientId)
-  const question = rooms?.find((room) => room.id === body.roomId)?.questions[Number(body.index)]
-  if (!rooms || !question || typeof body.answer !== 'boolean') return null
-  question.answer = body.answer
-  await saveChecklist(db, clientId, rooms)
-  return rooms
+  if (!row) return null
+  // Checklists saved before tick boxes had a plain list of tasks.
+  return (JSON.parse(row.data) as (RoomList & { tasks?: string[] })[]).map(({ tasks, ...room }) => ({
+    ...room,
+    items: room.items ?? [
+      ...(tasks ?? []).map(aiItem),
+      ...room.questions.flatMap((q, i) => (q.answer ? [{ id: `q${i}`, text: q.task, source: 'question' as const, selected: true, done: false }] : [])),
+    ],
+  }))
 }

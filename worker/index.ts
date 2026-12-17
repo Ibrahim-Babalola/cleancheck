@@ -1,6 +1,7 @@
-import { clientPhotos, listRooms, photoResponse } from './photos'
+import { clientPhotos } from './photos'
 
-import { answerQuestion, generateChecklist, readChecklist } from './checklist'
+import { generateChecklist } from './checklist'
+import { clientChecklist, ownerJob, readState } from './job'
 
 interface Env {
   ANTHROPIC_API_KEY?: string
@@ -127,12 +128,12 @@ async function api(req: Request, env: Env): Promise<Response> {
 
   let body: Record<string, unknown> = {}
   // Photos arrive as raw JPEG. Like JSON, another site cannot send that without permission.
-  const isPhoto = req.method === 'POST' && /^\/api\/client-link\/[a-f0-9]{64}\/rooms\/[\w-]+\/photos$/.test(url.pathname)
+  const isPhoto = req.method === 'POST' && /^\/api\/(client-link\/[a-f0-9]{64}\/rooms\/[\w-]+\/photos|clients\/[\w-]+\/job-photos\/[\w-]+\/(before|after))$/.test(url.pathname)
   if (req.method !== 'GET') {
     // Blocks cross-site form posts.
     const from = req.headers.get('Origin')
     if ((from && from !== origin) || !req.headers.get('Content-Type')?.startsWith(isPhoto ? 'image/jpeg' : 'application/json')) fail(403, 'Request not allowed.')
-    if (!url.pathname.startsWith('/api/client-link/')) body = (await req.json().catch(() => ({}))) as Record<string, unknown>
+    if (!/^\/api\/(client-link\/|clients\/[\w-]+\/)/.test(url.pathname)) body = (await req.json().catch(() => ({}))) as Record<string, unknown>
   }
 
   if (route === 'POST /auth/sign-up') {
@@ -193,15 +194,16 @@ async function api(req: Request, env: Env): Promise<Response> {
 
   const files = url.pathname.match(/^\/api\/client-link\/([a-f0-9]{64})(\/(?:rooms|photos|submit|checklist).*)$/)
   if (files) {
-    const client = await env.DB.prepare('SELECT id FROM clients WHERE link_token_hash = ? AND link_expires_at > ?')
-      .bind(await sha256(files[1]), Date.now()).first<{ id: string }>()
+    const client = await env.DB.prepare('SELECT c.id, c.name, o.email AS ownerEmail FROM clients c JOIN owners o ON o.id = c.owner_id WHERE c.link_token_hash = ? AND c.link_expires_at > ?')
+      .bind(await sha256(files[1]), Date.now()).first<{ id: string; name: string; ownerEmail: string }>()
     if (!client) return fail(410, 'This link has expired. Ask for a new one.')
     const step = `${req.method} ${files[2]}`
-    if (step === 'GET /checklist') return json({ rooms: await readChecklist(env.DB, client.id) })
-    if (step === 'PUT /checklist') {
-      const rooms = await answerQuestion(env.DB, client.id, await req.json().catch(() => ({})) as Record<string, never>)
-      return rooms ? json({ rooms }) : fail(400, 'That answer could not be saved.')
+    if (files[2].startsWith('/checklist')) {
+      return clientChecklist(req, env.DB, client.id, files[2], (what) =>
+        sendEmail(env, client.ownerEmail, `${client.name} ${what}`, `${client.name} ${what}.`, `${origin}/owner/jobs/${client.id}`))
     }
+    // Photos can't change once the client has approved.
+    if (req.method !== 'GET' && (await readState(env.DB, client.id)).approved_at) return fail(409, 'Your checklist is approved, so photos are locked.')
     const response = await clientPhotos(req, env.DB, client.id, files[2])
     if (step !== 'POST /submit' || !response.ok) return response
     // Each run costs money, so cap them.
@@ -216,12 +218,10 @@ async function api(req: Request, env: Env): Promise<Response> {
 
   const owner = await requireOwner(env, req)
 
-  const ownerFiles = url.pathname.match(/^\/api\/clients\/([\w-]+)\/(rooms|checklist|photos\/([\w-]+))$/)
-  if (req.method === 'GET' && ownerFiles) {
-    const mine = await env.DB.prepare('SELECT id FROM clients WHERE id = ? AND owner_id = ?').bind(ownerFiles[1], owner.id).first()
-    if (!mine) return fail(404, 'Client not found.')
-    if (ownerFiles[2] === 'checklist') return json({ rooms: await readChecklist(env.DB, ownerFiles[1]) })
-    return ownerFiles[3] ? photoResponse(env.DB, ownerFiles[3], ownerFiles[1]) : json({ rooms: await listRooms(env.DB, ownerFiles[1]) })
+  const job = url.pathname.match(/^\/api\/clients\/([\w-]+)(\/(?:job|photos|job-photos|change-request|damage-note|done)(?:\/.*)?)$/)
+  if (job) {
+    const mine = await env.DB.prepare('SELECT 1 FROM clients WHERE id = ? AND owner_id = ?').bind(job[1], owner.id).first()
+    return mine ? ownerJob(req, env.DB, job[1], job[2]) : fail(404, 'Client not found.')
   }
 
   if (route === 'GET /me') return json({ owner: publicOwner(owner) })
@@ -245,7 +245,7 @@ async function api(req: Request, env: Env): Promise<Response> {
 
   if (route === 'GET /clients') {
     const { results } = await env.DB.prepare(
-      'SELECT id, name, email, status, link_sent_at AS linkSentAt, photos_submitted_at AS submittedAt, created_at AS createdAt FROM clients WHERE owner_id = ? ORDER BY created_at DESC',
+      'SELECT id, name, email, status, link_sent_at AS linkSentAt, photos_submitted_at AS submittedAt, approved_at AS approvedAt, change_state AS changeState, created_at AS createdAt FROM clients WHERE owner_id = ? ORDER BY created_at DESC',
     ).bind(owner.id).all()
     return json({ clients: results })
   }

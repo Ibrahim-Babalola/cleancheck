@@ -28,6 +28,13 @@ export async function photoResponse(db: D1Database, photoId: string, clientId: s
   })
 }
 
+export async function readJpeg(req: Request) {
+  if (Number(req.headers.get('Content-Length')) > MAX_BYTES) return null
+  const data = await req.arrayBuffer()
+  const head = new Uint8Array(data.slice(0, 3))
+  return data.byteLength <= MAX_BYTES && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff ? data : null
+}
+
 /** Routes under /api/client-link/:token. The caller has already checked the token and expiry. */
 export async function clientPhotos(req: Request, db: D1Database, clientId: string, path: string): Promise<Response> {
   const route = `${req.method} ${path}`
@@ -47,10 +54,8 @@ export async function clientPhotos(req: Request, db: D1Database, clientId: strin
 
   const upload = path.match(/^\/rooms\/([\w-]+)\/photos$/)
   if (req.method === 'POST' && upload) {
-    if (Number(req.headers.get('Content-Length')) > MAX_BYTES) return error(413, 'That photo is too large.')
-    const data = await req.arrayBuffer()
-    const head = new Uint8Array(data.slice(0, 3))
-    if (data.byteLength > MAX_BYTES || head[0] !== 0xff || head[1] !== 0xd8 || head[2] !== 0xff) return error(400, 'That photo could not be read.')
+    const data = await readJpeg(req)
+    if (!data) return error(400, 'That photo could not be read.')
     if (!(await db.prepare('SELECT 1 FROM rooms WHERE id = ? AND client_id = ?').bind(upload[1], clientId).first())) return error(404, 'Room not found.')
     const id = crypto.randomUUID()
     // The count is checked in the same statement, so two quick uploads cannot pass the limit.

@@ -21,3 +21,9 @@ export async function compressImage(file: File): Promise<Blob> {
     URL.revokeObjectURL(url)
   }
 }
+
+export async function uploadPhoto(path: string, file: File) {
+  const body = await compressImage(file)
+  const res = await fetch(`/api${path}`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body }).catch(() => null)
+  if (!res?.ok) throw new Error((await res?.json().catch(() => null))?.error ?? 'The photo didn’t upload. Try again.')
+}

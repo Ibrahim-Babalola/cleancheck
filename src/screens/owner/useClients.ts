@@ -2,9 +2,12 @@ import { useCallback, useEffect, useState } from 'react'
 import type { Client, ClientStatus } from '../../data/types'
 import { api } from '../../lib/api'
 
-interface Row { id: string; name: string; email: string; status: ClientStatus; linkSentAt: number | null; submittedAt: number | null }
+interface Row { id: string; name: string; email: string; status: ClientStatus; linkSentAt: number | null; submittedAt: number | null; approvedAt: number | null; changeState: string | null }
 
-function activity({ linkSentAt, submittedAt }: Row) {
+function activity({ linkSentAt, submittedAt, approvedAt, changeState }: Row) {
+  if (changeState === 'requested') return 'Change requested'
+  if (changeState === 'accepted') return 'Checklist reopened'
+  if (approvedAt) return 'Checklist approved'
   if (submittedAt) return 'Photos received'
   if (!linkSentAt) return 'Link not emailed yet'
   const days = Math.floor((Date.now() - linkSentAt) / 86_400_000)

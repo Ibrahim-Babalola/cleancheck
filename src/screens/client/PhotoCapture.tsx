@@ -1,32 +1,43 @@
-import { useCallback, useEffect, useState, type ChangeEvent } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { Grow, MobileScreen, stickyTitle } from '../../components/layout/MobileScreen'
 import { Button } from '../../components/ui/Button'
-import { Card } from '../../components/ui/Card'
-import { CameraIcon, CloseIcon } from '../../components/ui/Icons'
+import { Card, Notice } from '../../components/ui/Card'
+import { PhotoSlots } from '../../components/ui/PhotoSlots'
 import { TextField } from '../../components/ui/TextField'
 import { business } from '../../data/mockData'
 import { api } from '../../lib/api'
-import { compressImage } from '../../lib/compressImage'
-
-import { Checklist, type RoomList } from './Checklist'
+import { uploadPhoto } from '../../lib/compressImage'
+import { Checklist, type Change, type RoomList } from './Checklist'
+import Processing from './Processing'
 
 interface Room { id: string; name: string; photos: string[] }
-const MAX = 3
+interface State { rooms: RoomList[] | null; approvedAt: number | null; editable: boolean; changeState: string | null }
 
+/** The client's whole visit: photos, checklist, approval, then their dashboard. */
 export default function PhotoCapture({ businessName = business.name }: { businessName?: string }) {
   const { token } = useParams()
   const base = `/client-link/${token}`
   const [rooms, setRooms] = useState<Room[]>([])
+  const [state, setState] = useState<State>()
+  const [screen, setScreen] = useState<'photos' | 'processing' | 'checklist'>('photos')
   const [name, setName] = useState('')
+  const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [checklist, setChecklist] = useState<RoomList[] | null>(null)
-  const [sent, setSent] = useState(false)
 
-  const reload = useCallback(async () => setRooms((await api<{ rooms: Room[] }>(`${base}/rooms`)).rooms), [base])
+  const reload = useCallback(async () => {
+    const [list, next] = await Promise.all([api<{ rooms: Room[] }>(`${base}/rooms`), api<State>(`${base}/checklist`)])
+    setRooms(list.rooms)
+    setState(next)
+    return next
+  }, [base])
 
-  /** Runs one change, then refreshes the list from the server. */
+  useEffect(() => {
+    if (token) reload().then((next) => next.rooms && setScreen('checklist'), (e: Error) => setError(e.message))
+  }, [token, reload])
+
+  /** Runs one change, then refreshes from the server. */
   const run = async (work: () => Promise<unknown>) => {
     setBusy(true)
     setError('')
@@ -38,89 +49,95 @@ export default function PhotoCapture({ businessName = business.name }: { busines
     await reload().catch(() => {})
     setBusy(false)
   }
-  useEffect(() => {
-    if (token) reload().catch((e: Error) => setError(e.message))
-    if (token) api<{ rooms: RoomList[] | null }>(`${base}/checklist`).then(({ rooms }) => { setChecklist(rooms); setSent(!!rooms) }, () => {})
-  }, [token, reload, base])
 
-  const addPhoto = (roomId: string) => (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (!file) return
+  const generate = () => {
+    setScreen('processing')
+    window.scrollTo(0, 0)
     void run(async () => {
-      const res = await fetch(`/api${base}/rooms/${roomId}/photos`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'image/jpeg' },
-        body: await compressImage(file),
-      }).catch(() => null)
-      if (!res?.ok) throw new Error((await res?.json().catch(() => null))?.error ?? 'The photo didn’t upload. Try again.')
+      try {
+        await api(`${base}/submit`, {})
+        setScreen('checklist')
+      } catch (e) {
+        setScreen('photos')
+        throw e
+      }
     })
   }
 
+  if (screen === 'processing') return <Processing />
+
+  const locked = !!state?.approvedAt
+  const dashboard = locked && !state?.editable
+  const editing = !dashboard && screen === 'checklist' && !!state?.rooms
   const count = rooms.filter((room) => room.photos.length).length
+  const tasks = state?.rooms?.reduce((sum, room) => sum + room.items.filter((i) => i.selected).length, 0) ?? 0
+
+  const photoCards = rooms.map((room) => (
+    <Card key={room.id} className="mt-3.5 p-4">
+      <div className="flex justify-between gap-3">
+        <h2 className="text-[15px] font-semibold">{room.name}</h2>
+        <span className="shrink-0 text-[13px] text-ink-soft">{room.photos.length} of 3</span>
+      </div>
+      <PhotoSlots label={room.name} busy={busy} urls={room.photos.map((id) => `/api${base}/photos/${id}`)}
+        onAdd={locked ? undefined : (file) => run(() => uploadPhoto(`${base}/rooms/${room.id}/photos`, file))}
+        onRemove={locked ? undefined : (index) => run(() => api(`${base}/photos/${room.photos[index]}`, {}, 'DELETE'))} />
+    </Card>
+  ))
 
   return (
     <MobileScreen>
       <div className={stickyTitle}>
         <p className="text-[13px] leading-[18px] text-ink-soft">{businessName}</p>
-        <h1 className="text-[26px] font-bold leading-8">{sent ? 'Your checklist' : 'Photograph your space'}</h1>
+        <h1 className="text-[26px] font-bold leading-8">{dashboard ? 'Your cleaning' : editing ? 'Your checklist' : 'Photograph your space'}</h1>
       </div>
+      {error && <p role="alert" className="mt-2 text-sm text-warning">{error}</p>}
 
-      {sent ? (
+      {dashboard ? (
         <>
-          <p className="mt-3 text-sm text-ink-soft">This is a draft. Answer the questions so it matches what you want cleaned.</p>
-          <Checklist rooms={checklist ?? []} onAnswer={(roomId, index, answer) => run(async () => setChecklist((await api<{ rooms: RoomList[] }>(`${base}/checklist`, { roomId, index, answer }, 'PUT')).rooms))} />
-          {error && <p role="alert" className="mt-3 text-sm text-warning">{error}</p>}
-          <Button variant="secondary" className="mt-6" onClick={() => setSent(false)}>Back to my photos</Button>
+          <Notice tone="brand" className="mt-2 text-sm">
+            <p className="font-semibold">Checklist approved on {new Date(state.approvedAt!).toLocaleDateString()}</p>
+            <p>{rooms.length} rooms, {tasks} tasks. It has been shared with {businessName}.</p>
+          </Notice>
+          <Checklist rooms={state.rooms ?? []} mode="view" />
+          <h2 className="mt-6 text-[17px] font-semibold">Your photos</h2>
+          {photoCards}
+          {state.changeState === 'requested' ? (
+            <p className="mt-5 text-sm font-medium">Change requested. Waiting for {businessName} to reply.</p>
+          ) : (
+            <form className="mt-5 flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); void run(async () => { await api(`${base}/checklist/change-request`, { note }); setNote('') }) }}>
+              {state.changeState === 'declined' && <p className="text-sm text-warning">{businessName} declined your last request.</p>}
+              <TextField label="What would you like to change?" value={note} onChange={(event) => setNote(event.target.value)} required maxLength={500} />
+              <Button type="submit" variant="secondary" disabled={busy}>Request a change</Button>
+              <p className="text-xs text-ink-soft">Changes may cost extra.</p>
+            </form>
+          )}
+        </>
+      ) : editing ? (
+        <>
+          <p className="mt-2 text-sm text-ink-soft">
+            {locked ? `${businessName} accepted your request. Make your changes, then approve again.` : 'Untick anything you don’t want, and add anything missing.'}
+          </p>
+          <Checklist rooms={state.rooms!} mode="edit" busy={busy} onChange={(change: Change) => run(() => api(`${base}/checklist`, change, 'PUT'))} />
+          <p className="mt-5 text-sm text-ink-soft">
+            Once you approve, the checklist and photos are locked. To change it you’ll need {businessName} to agree.
+          </p>
+          <Button className="mt-3" disabled={busy || !tasks} onClick={() => run(async () => { await api(`${base}/checklist/approve`, {}); window.scrollTo(0, 0) })}>
+            Approve checklist
+          </Button>
+          {!locked && <Button variant="secondary" className="mt-3" onClick={() => setScreen('photos')}>Back to my photos</Button>}
         </>
       ) : (
         <>
-          <p className="mt-2 text-sm leading-5 text-ink-soft">Name a room, then take up to {MAX} photos of it.</p>
-
-          {rooms.map((room) => (
-            <Card key={room.id} className="mt-3.5 p-4">
-              <div className="flex justify-between gap-3">
-                <h2 className="text-[15px] font-semibold">{room.name}</h2>
-                <span className="shrink-0 text-[13px] text-ink-soft">{room.photos.length} of {MAX}</span>
-              </div>
-              <div className="mt-3 grid grid-cols-3 gap-2">
-                {room.photos.map((id, index) => (
-                  <div key={id} className="relative">
-                    <img src={`/api${base}/photos/${id}`} alt={`${room.name}, photo ${index + 1}`} className="h-24 w-full rounded-[10px] object-cover" />
-                    <button type="button" aria-label="Remove photo" disabled={busy} onClick={() => run(() => api(`${base}/photos/${id}`, {}, 'DELETE'))} className="absolute right-1 top-1 flex size-7 items-center justify-center rounded-full bg-surface">
-                      <CloseIcon className="size-4" />
-                    </button>
-                  </div>
-                ))}
-                {room.photos.length < MAX && (
-                  <label className="flex h-24 cursor-pointer flex-col items-center justify-center gap-1 rounded-[10px] border-[1.5px] border-dashed border-primary bg-primary-soft">
-                    <CameraIcon className="h-5 w-[26px]" />
-                    <span className="text-[11px] font-semibold text-brand">{busy ? 'Wait…' : 'Add'}</span>
-                    <input type="file" accept="image/*" capture="environment" className="sr-only" disabled={busy} onChange={addPhoto(room.id)} />
-                  </label>
-                )}
-              </div>
-            </Card>
-          ))}
-
-          <form
-            className="mt-4 flex flex-col gap-3"
-            onSubmit={(event) => {
-              event.preventDefault()
-              void run(async () => {
-                await api(`${base}/rooms`, { name })
-                setName('')
-              })
-            }}
-          >
+          <p className="mt-2 text-sm leading-5 text-ink-soft">Name a room, then take up to 3 photos of it.</p>
+          {photoCards}
+          <form className="mt-4 flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); void run(async () => { await api(`${base}/rooms`, { name }); setName('') }) }}>
             <TextField label="Room name" value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Kitchen" required maxLength={60} />
             <Button type="submit" variant="secondary" disabled={busy}>Add room</Button>
           </form>
-
-          {error && <p role="alert" className="mt-3 text-sm text-warning">{error}</p>}
           <Grow />
-          <Button className="mt-5" disabled={busy || !count} onClick={() => run(async () => { setChecklist((await api<{ rooms: RoomList[] }>(`${base}/submit`, {})).rooms); setSent(true) })}>
-            {busy ? 'Please wait…' : `Create checklist (${count} ${count === 1 ? 'room' : 'rooms'})`}
+          {state?.rooms && <Button variant="secondary" className="mt-5" onClick={() => setScreen('checklist')}>View my checklist</Button>}
+          <Button className="mt-3" disabled={busy || !count} onClick={generate}>
+            {state?.rooms ? 'Update checklist from photos' : 'Create checklist'} ({count} {count === 1 ? 'room' : 'rooms'})
           </Button>
         </>
       )}
