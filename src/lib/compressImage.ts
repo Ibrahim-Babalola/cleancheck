@@ -1,11 +1,11 @@
-/** Shrinks a camera photo to a small JPEG (longest side 1280px) before upload. */
+/** Shrinks a camera photo to a small JPEG (longest side 768px) before upload. */
 export async function compressImage(file: File): Promise<Blob> {
   const url = URL.createObjectURL(file)
   try {
     const image = new Image()
     image.src = url
     await image.decode()
-    const scale = Math.min(1, 1280 / Math.max(image.naturalWidth, image.naturalHeight))
+    const scale = Math.min(1, 768 / Math.max(image.naturalWidth, image.naturalHeight))
     const canvas = document.createElement('canvas')
     canvas.width = Math.round(image.naturalWidth * scale)
     canvas.height = Math.round(image.naturalHeight * scale)

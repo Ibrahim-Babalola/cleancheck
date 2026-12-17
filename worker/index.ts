@@ -1,6 +1,11 @@
 import { clientPhotos, listRooms, photoResponse } from './photos'
 
+import { answerQuestion, generateChecklist, readChecklist } from './checklist'
+
 interface Env {
+  ANTHROPIC_API_KEY?: string
+  AI_MODEL?: string
+  AI_URL?: string
   DB: D1Database
   ASSETS: Fetcher
   RESEND_API_KEY?: string
@@ -186,20 +191,36 @@ async function api(req: Request, env: Env): Promise<Response> {
     return json({ clientName: row.name, businessName: row.business_name, expired: row.link_expires_at < Date.now() })
   }
 
-  const files = url.pathname.match(/^\/api\/client-link\/([a-f0-9]{64})(\/(?:rooms|photos|submit).*)$/)
+  const files = url.pathname.match(/^\/api\/client-link\/([a-f0-9]{64})(\/(?:rooms|photos|submit|checklist).*)$/)
   if (files) {
     const client = await env.DB.prepare('SELECT id FROM clients WHERE link_token_hash = ? AND link_expires_at > ?')
       .bind(await sha256(files[1]), Date.now()).first<{ id: string }>()
     if (!client) return fail(410, 'This link has expired. Ask for a new one.')
-    return clientPhotos(req, env.DB, client.id, files[2])
+    const step = `${req.method} ${files[2]}`
+    if (step === 'GET /checklist') return json({ rooms: await readChecklist(env.DB, client.id) })
+    if (step === 'PUT /checklist') {
+      const rooms = await answerQuestion(env.DB, client.id, await req.json().catch(() => ({})) as Record<string, never>)
+      return rooms ? json({ rooms }) : fail(400, 'That answer could not be saved.')
+    }
+    const response = await clientPhotos(req, env.DB, client.id, files[2])
+    if (step !== 'POST /submit' || !response.ok) return response
+    // Each run costs money, so cap them.
+    await limit(env, `ai:${client.id}`, 10, DAY)
+    try {
+      return json({ rooms: await generateChecklist(env, client.id) })
+    } catch (error) {
+      console.error('Checklist failed', error)
+      return fail(502, 'Your photos are saved, but we couldn’t write the checklist. Try again shortly.')
+    }
   }
 
   const owner = await requireOwner(env, req)
 
-  const ownerFiles = url.pathname.match(/^\/api\/clients\/([\w-]+)\/(rooms|photos\/([\w-]+))$/)
+  const ownerFiles = url.pathname.match(/^\/api\/clients\/([\w-]+)\/(rooms|checklist|photos\/([\w-]+))$/)
   if (req.method === 'GET' && ownerFiles) {
     const mine = await env.DB.prepare('SELECT id FROM clients WHERE id = ? AND owner_id = ?').bind(ownerFiles[1], owner.id).first()
     if (!mine) return fail(404, 'Client not found.')
+    if (ownerFiles[2] === 'checklist') return json({ rooms: await readChecklist(env.DB, ownerFiles[1]) })
     return ownerFiles[3] ? photoResponse(env.DB, ownerFiles[3], ownerFiles[1]) : json({ rooms: await listRooms(env.DB, ownerFiles[1]) })
   }
 

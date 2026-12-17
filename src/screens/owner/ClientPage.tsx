@@ -5,6 +5,7 @@ import { ScreenHeader } from '../../components/layout/ScreenHeader'
 import { Button } from '../../components/ui/Button'
 import { api } from '../../lib/api'
 import type { Invite } from './useInvite'
+import { Checklist, type RoomList } from '../client/Checklist'
 import { useClients } from './useClients'
 
 export default function ClientPage() {
@@ -14,6 +15,10 @@ export default function ClientPage() {
   const [rooms, setRooms] = useState<{ id: string; name: string; photos: string[] }[]>([])
   useEffect(() => {
     api<{ rooms: typeof rooms }>(`/clients/${clientId}/rooms`).then((data) => setRooms(data.rooms), () => {})
+  }, [clientId])
+  const [checklist, setChecklist] = useState<RoomList[] | null>(null)
+  useEffect(() => {
+    api<{ rooms: RoomList[] | null }>(`/clients/${clientId}/checklist`).then((data) => setChecklist(data.rooms), () => {})
   }, [clientId])
   const client = clients?.find((c) => c.id === clientId)
 
@@ -40,6 +45,7 @@ export default function ClientPage() {
               </div>
             </section>
           ))}
+          {checklist && <Checklist rooms={checklist} />}
           <Button className="mt-6" onClick={resend}>Resend client link</Button>
           {message && <p role="status" className="mt-3 select-all break-all text-sm">{message}</p>}
         </>

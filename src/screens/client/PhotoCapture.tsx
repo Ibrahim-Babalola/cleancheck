@@ -9,6 +9,8 @@ import { business } from '../../data/mockData'
 import { api } from '../../lib/api'
 import { compressImage } from '../../lib/compressImage'
 
+import { Checklist, type RoomList } from './Checklist'
+
 interface Room { id: string; name: string; photos: string[] }
 const MAX = 3
 
@@ -19,6 +21,7 @@ export default function PhotoCapture({ businessName = business.name }: { busines
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [checklist, setChecklist] = useState<RoomList[] | null>(null)
   const [sent, setSent] = useState(false)
 
   const reload = useCallback(async () => setRooms((await api<{ rooms: Room[] }>(`${base}/rooms`)).rooms), [base])
@@ -37,7 +40,8 @@ export default function PhotoCapture({ businessName = business.name }: { busines
   }
   useEffect(() => {
     if (token) reload().catch((e: Error) => setError(e.message))
-  }, [token, reload])
+    if (token) api<{ rooms: RoomList[] | null }>(`${base}/checklist`).then(({ rooms }) => { setChecklist(rooms); setSent(!!rooms) }, () => {})
+  }, [token, reload, base])
 
   const addPhoto = (roomId: string) => (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
@@ -59,12 +63,14 @@ export default function PhotoCapture({ businessName = business.name }: { busines
     <MobileScreen>
       <div className={stickyTitle}>
         <p className="text-[13px] leading-[18px] text-ink-soft">{businessName}</p>
-        <h1 className="text-[26px] font-bold leading-8">{sent ? 'Photos sent' : 'Photograph your space'}</h1>
+        <h1 className="text-[26px] font-bold leading-8">{sent ? 'Your checklist' : 'Photograph your space'}</h1>
       </div>
 
       {sent ? (
         <>
-          <p className="mt-4 text-[15px]">{businessName} can now see your photos. We’re still building the checklist step.</p>
+          <p className="mt-3 text-sm text-ink-soft">This is a draft. Answer the questions so it matches what you want cleaned.</p>
+          <Checklist rooms={checklist ?? []} onAnswer={(roomId, index, answer) => run(async () => setChecklist((await api<{ rooms: RoomList[] }>(`${base}/checklist`, { roomId, index, answer }, 'PUT')).rooms))} />
+          {error && <p role="alert" className="mt-3 text-sm text-warning">{error}</p>}
           <Button variant="secondary" className="mt-6" onClick={() => setSent(false)}>Back to my photos</Button>
         </>
       ) : (
@@ -113,8 +119,8 @@ export default function PhotoCapture({ businessName = business.name }: { busines
 
           {error && <p role="alert" className="mt-3 text-sm text-warning">{error}</p>}
           <Grow />
-          <Button className="mt-5" disabled={busy || !count} onClick={() => run(async () => { await api(`${base}/submit`, {}); setSent(true) })}>
-            Send photos ({count} {count === 1 ? 'room' : 'rooms'})
+          <Button className="mt-5" disabled={busy || !count} onClick={() => run(async () => { setChecklist((await api<{ rooms: RoomList[] }>(`${base}/submit`, {})).rooms); setSent(true) })}>
+            {busy ? 'Please wait…' : `Create checklist (${count} ${count === 1 ? 'room' : 'rooms'})`}
           </Button>
         </>
       )}
