@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { business } from '../../data/mockData'
 import { api } from '../../lib/api'
 import { useSession } from '../../lib/session'
@@ -8,6 +8,9 @@ import { LogoMark } from '../ui/Icons'
 /** Owner desktop frame: 248px sidebar plus a scrolling main area. */
 export function OwnerDesktopShell({ children }: { children: ReactNode }) {
   const { owner, refresh } = useSession()
+  const { pathname } = useLocation()
+  const inSettings = pathname === '/owner/settings'
+  const nav = (active: boolean) => `flex h-10 items-center rounded-[10px] px-3.5 text-sm font-semibold ${active ? 'bg-primary-soft text-brand' : 'text-ink-soft'}`
   return (
     <div className="flex min-h-full bg-page">
       <aside className="sticky top-0 flex h-screen w-[248px] shrink-0 flex-col border-r border-line bg-surface px-5 py-7">
@@ -16,13 +19,9 @@ export function OwnerDesktopShell({ children }: { children: ReactNode }) {
           <span className="text-[22px] font-bold leading-[26px]">CleanCheck</span>
         </div>
 
-        <nav className="mt-8">
-          <Link
-            to="/owner/dashboard"
-            className="flex h-10 items-center rounded-[10px] bg-primary-soft px-3.5 text-sm font-semibold text-brand"
-          >
-            Clients
-          </Link>
+        <nav className="mt-8 flex flex-col gap-1">
+          <Link to="/owner/dashboard" className={nav(!inSettings)}>Clients</Link>
+          <Link to="/owner/settings" className={nav(inSettings)}>Settings</Link>
         </nav>
 
         <div className="mt-auto border-t border-line pt-3.5">

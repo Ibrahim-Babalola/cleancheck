@@ -3,6 +3,8 @@ import { clientPhotos } from './photos'
 import { generateChecklist, readChecklist, saveChecklist } from './checklist'
 import { clientChecklist, clientReview, ownerJob, readState } from './job'
 
+import { allowance, usage } from './plans'
+
 interface Env {
   ANTHROPIC_API_KEY?: string
   AI_MODEL?: string
@@ -13,7 +15,7 @@ interface Env {
   EMAIL_FROM?: string
 }
 interface Owner {
-  id: string; name: string; email: string; password_hash: string; password_salt: string
+  id: string; plan: string; name: string; email: string; password_hash: string; password_salt: string
   email_confirmed_at: number | null; business_name: string | null; google_review_url: string | null
 }
 
@@ -245,7 +247,7 @@ async function api(req: Request, env: Env): Promise<Response> {
     return mine ? ownerJob(req, env.DB, job[1], job[2]) : fail(404, 'Client not found.')
   }
 
-  if (route === 'GET /me') return json({ owner: publicOwner(owner) })
+  if (route === 'GET /me') return json({ owner: { ...publicOwner(owner), ...(await usage(env.DB, owner.id, owner.plan)) } })
 
   if (route === 'POST /auth/resend') {
     if (owner.email_confirmed_at) return json({ emailSent: false, alreadyConfirmed: true })
@@ -290,8 +292,13 @@ async function api(req: Request, env: Env): Promise<Response> {
     } else {
       id = crypto.randomUUID()
       to = email(body)
-      await env.DB.prepare('INSERT INTO clients (id, owner_id, name, email, link_token_hash, link_expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-        .bind(id, owner.id, text(body, 'name', 'the client’s name'), to, hash, expires, Date.now()).run()
+      // The plan limit is checked in the same statement as the insert.
+      const { limit: max, since } = allowance(owner.plan)
+      const added = await env.DB.prepare(
+        `INSERT INTO clients (id, owner_id, name, email, link_token_hash, link_expires_at, created_at)
+         SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE (SELECT count(*) FROM clients WHERE owner_id = ?2 AND created_at >= ?8) < ?9`,
+      ).bind(id, owner.id, text(body, 'name', 'the client’s name'), to, hash, expires, Date.now(), since, max).run()
+      if (!added.meta.changes) fail(402, `You’ve reached your plan’s limit of ${max} clients. Upgrade in Settings to add more.`)
     }
     const sent = await sendClientLink(env, origin, owner.business_name!, to, token)
     if (sent.emailSent) await env.DB.prepare('UPDATE clients SET link_sent_at = ? WHERE id = ?').bind(Date.now(), id).run()

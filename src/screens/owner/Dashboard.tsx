@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { OwnerDesktopShell } from '../../components/layout/DesktopShell'
 import { Grow, MobileScreen, stickyTitle } from '../../components/layout/MobileScreen'
@@ -39,11 +39,29 @@ function ResendButton() {
   )
 }
 
+/** True once the plan's client allowance is used up. Re-checked whenever the dashboard opens. */
+function useAtLimit() {
+  const { owner, refresh } = useSession()
+  useEffect(() => void refresh(), [refresh])
+  return !!owner && owner.clientsUsed >= owner.clientLimit
+}
+
+function UpgradeNotice() {
+  const { owner } = useSession()
+  return (
+    <Notice tone="brand" className="mt-4 text-sm">
+      <p className="font-semibold">{owner?.plan === 'free' ? 'You’ve used your 2 free clients' : 'You’ve reached this month’s client limit'}</p>
+      <p>Upgrade to add more clients.</p>
+    </Notice>
+  )
+}
+
 function MobileDashboard({ emailConfirmed }: { emailConfirmed: boolean }) {
   const navigate = useNavigate()
   const { owner, refresh } = useSession()
   const { clients = [], error } = useClients()
   const logOut = () => api('/auth/logout', {}).then(refresh)
+  const atLimit = useAtLimit()
 
   return (
     <MobileScreen>
@@ -59,8 +77,9 @@ function MobileDashboard({ emailConfirmed }: { emailConfirmed: boolean }) {
 
       {emailConfirmed ? (
         <>
-          <Button className="mt-5" onClick={() => navigate('/owner/clients/new')}>
-            Add client
+          {atLimit && <UpgradeNotice />}
+          <Button className="mt-5" onClick={() => navigate(atLimit ? '/owner/settings' : '/owner/clients/new')}>
+            {atLimit ? 'Upgrade plan' : 'Add client'}
           </Button>
           <div className="mt-6">
             <SectionHeader title="All clients" trailing={<span className="text-sm font-medium leading-5 text-ink-soft">{clients.length}</span>} />
@@ -118,6 +137,9 @@ const statCards: Array<{ label: string; status: ClientStatus }> = [
 
 function DesktopDashboard({ emailConfirmed }: { emailConfirmed: boolean }) {
   const [adding, setAdding] = useState(false)
+  const atLimit = useAtLimit()
+  const navigate = useNavigate()
+  const { refresh } = useSession()
   const { clients = [], error, reload } = useClients()
   const waiting = clients.filter((client) => client.status === 'link-sent').length
 
@@ -130,8 +152,8 @@ function DesktopDashboard({ emailConfirmed }: { emailConfirmed: boolean }) {
             {clients.length} clients · {waiting} waiting for photos
           </p>
         </div>
-        <Button fullWidth={false} className="w-[170px]" disabled={!emailConfirmed} onClick={() => setAdding(true)}>
-          Add client
+        <Button fullWidth={false} className="w-[170px]" disabled={!emailConfirmed} onClick={() => (atLimit ? navigate('/owner/settings') : setAdding(true))}>
+          {atLimit ? 'Upgrade plan' : 'Add client'}
         </Button>
       </div>
 
@@ -142,6 +164,8 @@ function DesktopDashboard({ emailConfirmed }: { emailConfirmed: boolean }) {
         </Notice>
       )}
       {error && <p role="alert" className="mt-4 text-sm text-warning">{error}</p>}
+
+      {atLimit && <UpgradeNotice />}
 
       <div className="mt-7 grid grid-cols-4 gap-4">
         {statCards.map(({ label, status }) => (
@@ -185,7 +209,7 @@ function DesktopDashboard({ emailConfirmed }: { emailConfirmed: boolean }) {
           </tbody>
         </table>
       </Card>
-      {adding && <AddClientModal onClose={() => { setAdding(false); reload() }} />}
+      {adding && <AddClientModal onClose={() => { setAdding(false); reload(); void refresh() }} />}
     </OwnerDesktopShell>
   )
 }

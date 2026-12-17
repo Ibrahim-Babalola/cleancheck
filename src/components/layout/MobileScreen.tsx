@@ -26,6 +26,9 @@ function TopBar() {
       {ownerArea && owner.businessName && pathname !== '/owner/dashboard' && (
         <Link to="/owner/dashboard" className="text-sm font-semibold text-brand">Clients</Link>
       )}
+      {ownerArea && owner.businessName && pathname !== '/owner/settings' && (
+        <Link to="/owner/settings" className="ml-2 text-sm font-semibold text-brand">Settings</Link>
+      )}
       {ownerArea && !owner.businessName && (
         <Link to="/owner/login" onClick={() => api('/auth/logout', {}).then(refresh)} className="text-sm font-semibold text-brand">Log out</Link>
       )}

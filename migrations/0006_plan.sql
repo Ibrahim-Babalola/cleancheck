@@ -1,0 +1,1 @@
+ALTER TABLE owners ADD COLUMN plan TEXT NOT NULL DEFAULT 'free';

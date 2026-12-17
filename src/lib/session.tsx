@@ -8,6 +8,9 @@ export interface Owner {
   emailConfirmed: boolean
   businessName: string | null
   googleReviewUrl: string | null
+  plan: string
+  clientLimit: number
+  clientsUsed: number
 }
 
 const Context = createContext<{ owner: Owner | null; refresh: () => Promise<void> }>({ owner: null, refresh: async () => {} })

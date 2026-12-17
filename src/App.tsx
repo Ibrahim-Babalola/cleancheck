@@ -12,6 +12,7 @@ import { MobileOnly } from './components/layout/MobileOnly'
 import { RequireOwner } from './lib/session'
 import { useIsDesktop } from './lib/useMediaQuery'
 import ClientEntry from './screens/client/ClientEntry'
+import Settings from './screens/owner/Settings'
 import ClientPage from './screens/owner/ClientPage'
 import AddClient from './screens/owner/AddClient'
 import ChangeRequest from './screens/owner/ChangeRequest'
@@ -51,6 +52,7 @@ export default function App() {
       </Route>
       <Route element={<RequireOwner onboarded />}>
         <Route path="/owner/dashboard" element={<OwnerDashboard />} />
+        <Route path="/owner/settings" element={<Settings />} />
         <Route path="/owner/clients/new" element={<AddClientRoute />} />
         <Route path="/owner/jobs/:clientId" element={<Job />} />
         <Route path="/owner/jobs/:clientId/day" element={<MobileOnly><JobDay /></MobileOnly>} />
