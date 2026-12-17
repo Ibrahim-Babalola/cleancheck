@@ -1,7 +1,7 @@
 import { clientPhotos } from './photos'
 
-import { generateChecklist } from './checklist'
-import { clientChecklist, ownerJob, readState } from './job'
+import { generateChecklist, readChecklist, saveChecklist } from './checklist'
+import { clientChecklist, clientReview, ownerJob, readState } from './job'
 
 interface Env {
   ANTHROPIC_API_KEY?: string
@@ -192,15 +192,16 @@ async function api(req: Request, env: Env): Promise<Response> {
     return json({ clientName: row.name, businessName: row.business_name, expired: row.link_expires_at < Date.now() })
   }
 
-  const files = url.pathname.match(/^\/api\/client-link\/([a-f0-9]{64})(\/(?:rooms|photos|submit|checklist).*)$/)
+  const files = url.pathname.match(/^\/api\/client-link\/([a-f0-9]{64})(\/(?:rooms|photos|submit|checklist|review|job-photos).*)$/)
   if (files) {
     const client = await env.DB.prepare('SELECT c.id, c.name, o.email AS ownerEmail FROM clients c JOIN owners o ON o.id = c.owner_id WHERE c.link_token_hash = ? AND c.link_expires_at > ?')
       .bind(await sha256(files[1]), Date.now()).first<{ id: string; name: string; ownerEmail: string }>()
     if (!client) return fail(410, 'This link has expired. Ask for a new one.')
     const step = `${req.method} ${files[2]}`
+    const tellOwner = (what: string) => sendEmail(env, client.ownerEmail, `${client.name} ${what}`, `${client.name} ${what}.`, `${origin}/owner/jobs/${client.id}`)
+    if (/^\/(review|job-photos)/.test(files[2])) return clientReview(req, env.DB, client.id, files[2], tellOwner)
     if (files[2].startsWith('/checklist')) {
-      return clientChecklist(req, env.DB, client.id, files[2], (what) =>
-        sendEmail(env, client.ownerEmail, `${client.name} ${what}`, `${client.name} ${what}.`, `${origin}/owner/jobs/${client.id}`))
+      return clientChecklist(req, env.DB, client.id, files[2], tellOwner)
     }
     // Photos can't change once the client has approved.
     if (req.method !== 'GET' && (await readState(env.DB, client.id)).approved_at) return fail(409, 'Your checklist is approved, so photos are locked.')
@@ -217,6 +218,26 @@ async function api(req: Request, env: Env): Promise<Response> {
   }
 
   const owner = await requireOwner(env, req)
+
+  // Sends the finished job to the client. Stored links are hashed, so this makes a new one.
+  const signOff = url.pathname.match(/^\/api\/clients\/([\w-]+)\/send-review$/)
+  if (req.method === 'POST' && signOff) {
+    const client = await env.DB.prepare('SELECT email FROM clients WHERE id = ? AND owner_id = ?').bind(signOff[1], owner.id).first<{ email: string }>()
+    if (!client) return fail(404, 'Client not found.')
+    const state = await readState(env.DB, signOff[1])
+    const rooms = await readChecklist(env.DB, signOff[1])
+    if (!state.approved_at || state.change_state === 'accepted' || !rooms) return fail(409, 'The client has to approve the checklist first.')
+    if (rooms.some((r) => r.items.some((i) => i.selected && !i.done))) return fail(409, 'Tick every task first.')
+    await limit(env, `review:${signOff[1]}`, 5, DAY)
+    for (const item of rooms.flatMap((r) => r.items)) { delete item.review; delete item.comment }
+    await saveChecklist(env.DB, signOff[1], rooms)
+    const token = randomToken()
+    await env.DB.prepare("UPDATE clients SET link_token_hash = ?, link_expires_at = ?, review_sent_at = ?, reviewed_at = NULL, status = 'checklist-approved' WHERE id = ?")
+      .bind(await sha256(token), Date.now() + 90 * DAY, Date.now(), signOff[1]).run()
+    const link = `${origin}/c/${token}`
+    const emailSent = await sendEmail(env, client.email, `${owner.business_name}: your cleaning is ready to review`, 'Open this on your phone to compare the photos and approve each task.', link)
+    return json({ emailSent, link })
+  }
 
   const job = url.pathname.match(/^\/api\/clients\/([\w-]+)(\/(?:job|photos|job-photos|change-request|damage-note|done)(?:\/.*)?)$/)
   if (job) {

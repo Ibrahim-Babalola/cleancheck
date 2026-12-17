@@ -4,7 +4,7 @@ export interface AiEnv { DB: D1Database; ANTHROPIC_API_KEY?: string; AI_MODEL?: 
 export interface RoomList {
   id: string
   name: string
-  items: { id: string; text: string; source: 'ai' | 'question' | 'you'; selected: boolean; done: boolean }[]
+  items: { id: string; text: string; source: 'ai' | 'question' | 'you'; selected: boolean; done: boolean; review?: 'approved' | 'disputed'; comment?: string }[]
   questions: { question: string; task: string; answer: boolean | null }[]
   limitations: string[]
 }

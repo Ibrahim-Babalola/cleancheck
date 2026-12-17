@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { MobileScreen } from '../../components/layout/MobileScreen'
 import { ScreenHeader } from '../../components/layout/ScreenHeader'
@@ -8,7 +8,7 @@ import { PhotoSlots } from '../../components/ui/PhotoSlots'
 import { api } from '../../lib/api'
 import { uploadPhoto } from '../../lib/compressImage'
 import { useMediaQuery } from '../../lib/useMediaQuery'
-import { Checklist, type Change, type RoomList } from '../client/Checklist'
+import { Checklist, type RoomList } from '../client/Checklist'
 import { useClients } from './useClients'
 import type { Invite } from './useInvite'
 
@@ -19,6 +19,8 @@ interface Job {
   changeState: string | null
   changeNote: string | null
   damageNote: string | null
+  reviewSentAt: number | null
+  reviewedAt: number | null
 }
 const tabs = ['Before', 'Checklist', 'After'] as const
 
@@ -49,6 +51,20 @@ export default function ClientPage() {
     }
     setBusy(false)
   }
+  // Ticks show at once and save one after another in the background.
+  const saving = useRef(Promise.resolve())
+  const tick = (roomId: string, itemId: string, value: boolean) => {
+    setJob((j) => j && { ...j, checklist: j.checklist!.map((r) => (r.id !== roomId ? r : { ...r, items: r.items.map((i) => (i.id === itemId ? { ...i, done: value } : i)) })) })
+    saving.current = saving.current.then(() =>
+      api(`${base}/done`, { roomId, itemId, value }, 'PUT').then(() => {}, async (e: Error) => { setMessage(e.message); await reload().catch(() => {}) }),
+    )
+  }
+  const sendReview = () =>
+    run(async () => {
+      await saving.current
+      const { emailSent, link } = await api<{ emailSent: boolean; link: string }>(`${base}/send-review`, {})
+      setMessage(emailSent ? 'Sent to the client for approval.' : `Email didn’t send. Share this link yourself: ${link}`)
+    })
   const resend = () =>
     run(async () => {
       const { emailSent, link } = await api<Invite>(`${base}/resend`, {})
@@ -81,7 +97,14 @@ export default function ClientPage() {
         </Notice>
       )}
 
-      {job && (
+      {job && !job.approvedAt && (
+        <Card className="mt-4 p-4 text-sm">
+          <p>Photos and the checklist appear here once the client approves.</p>
+          <Button variant="secondary" className="mt-3" disabled={busy} onClick={resend}>Resend client link</Button>
+        </Card>
+      )}
+
+      {job?.approvedAt && (
         <>
           <div role="tablist" className="mt-4 grid grid-cols-3 gap-1 rounded-xl bg-muted p-1">
             {tabs.map((t) => (
@@ -110,7 +133,6 @@ export default function ClientPage() {
                 </label>
               )}
               <Button className="mt-5" onClick={() => setTab('Checklist')}>Continue to checklist</Button>
-              {!job.approvedAt && <Button variant="secondary" className="mt-3" disabled={busy} onClick={resend}>Resend client link</Button>}
             </>
           )}
 
@@ -124,8 +146,7 @@ export default function ClientPage() {
                   <progress className="mt-1 h-2 w-full accent-primary" value={done} max={selected.length || 1} />
                 </div>
               )}
-              <Checklist rooms={job.checklist ?? []} mode={job.approvedAt && onPhone ? 'job' : 'view'} busy={busy}
-                onChange={(change: Change) => run(() => api(`${base}/done`, change, 'PUT'))} />
+              <Checklist rooms={job.checklist ?? []} mode={onPhone ? 'job' : 'view'} onDone={tick} />
             </>
           )}
 
@@ -142,7 +163,12 @@ export default function ClientPage() {
                   {stagePhotos(room, 'after')}
                 </Card>
               ))}
-              <p className="mt-5 text-center text-xs text-ink-soft">Client sign-off is coming next.</p>
+              <Button className="mt-5" disabled={busy || done < selected.length || job.changeState === 'accepted' || !job.rooms.some((r) => r.after.length)} onClick={sendReview}>
+                {job.reviewSentAt ? 'Send to client again' : 'Send to client for approval'}
+              </Button>
+              <p className="mt-2 text-center text-xs text-ink-soft">
+                {job.reviewedAt ? 'The client has reviewed. See the Checklist tab.' : job.reviewSentAt ? 'Waiting for the client’s review.' : 'Needs every task ticked and at least one after photo.'}
+              </p>
             </>
           )}
         </>

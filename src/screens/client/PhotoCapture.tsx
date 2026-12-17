@@ -8,11 +8,12 @@ import { TextField } from '../../components/ui/TextField'
 import { business } from '../../data/mockData'
 import { api } from '../../lib/api'
 import { uploadPhoto } from '../../lib/compressImage'
-import { Checklist, type Change, type RoomList } from './Checklist'
+import { Checklist, ChecklistEditor, choicesFor, type Draft, type RoomList } from './Checklist'
+import ClientReview from './ClientReview'
 import Processing from './Processing'
 
 interface Room { id: string; name: string; photos: string[] }
-interface State { rooms: RoomList[] | null; approvedAt: number | null; editable: boolean; changeState: string | null }
+interface State { rooms: RoomList[] | null; approvedAt: number | null; editable: boolean; changeState: string | null; reviewSentAt: number | null }
 
 /** The client's whole visit: photos, checklist, approval, then their dashboard. */
 export default function PhotoCapture({ businessName = business.name }: { businessName?: string }) {
@@ -24,6 +25,14 @@ export default function PhotoCapture({ businessName = business.name }: { busines
   const [name, setName] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
+  // Unsaved choices are kept on this phone so a refresh doesn't lose them.
+  const draftKey = `draft:${token}`
+  const [draft, setDraft] = useState<Draft>(() => {
+    try { return JSON.parse(localStorage.getItem(draftKey) ?? '{}') } catch { return {} }
+  })
+  useEffect(() => {
+    try { localStorage.setItem(draftKey, JSON.stringify(draft)) } catch { /* private browsing */ }
+  }, [draft, draftKey])
   const [error, setError] = useState('')
 
   const reload = useCallback(async () => {
@@ -56,6 +65,7 @@ export default function PhotoCapture({ businessName = business.name }: { busines
     void run(async () => {
       try {
         await api(`${base}/submit`, {})
+        setDraft({})
         setScreen('checklist')
       } catch (e) {
         setScreen('photos')
@@ -65,12 +75,26 @@ export default function PhotoCapture({ businessName = business.name }: { busines
   }
 
   if (screen === 'processing') return <Processing />
+  if (state?.reviewSentAt) return <ClientReview base={base} businessName={businessName} />
 
   const locked = !!state?.approvedAt
   const dashboard = locked && !state?.editable
   const editing = !dashboard && screen === 'checklist' && !!state?.rooms
   const count = rooms.filter((room) => room.photos.length).length
-  const tasks = state?.rooms?.reduce((sum, room) => sum + room.items.filter((i) => i.selected).length, 0) ?? 0
+  const tasks = state?.rooms?.reduce((sum, room) => {
+    if (dashboard) return sum + room.items.filter((i) => i.selected).length
+    const c = choicesFor(draft, room.id)
+    return sum + room.items.filter((i) => i.source !== 'question' && (c.selected[i.id] ?? i.selected)).length
+      + c.added.filter((t) => t.on).length + room.questions.filter((q, i) => c.answers[i] ?? q.answer).length
+  }, 0) ?? 0
+
+  const approve = () =>
+    run(async () => {
+      const choices = Object.fromEntries(Object.entries(draft).map(([id, c]) => [id, { ...c, added: c.added.filter((t) => t.on).map((t) => t.text) }]))
+      await api(`${base}/checklist/approve`, { draft: choices })
+      setDraft({})
+      window.scrollTo(0, 0)
+    })
 
   const photoCards = rooms.map((room) => (
     <Card key={room.id} className="mt-3.5 p-4">
@@ -117,11 +141,11 @@ export default function PhotoCapture({ businessName = business.name }: { busines
           <p className="mt-2 text-sm text-ink-soft">
             {locked ? `${businessName} accepted your request. Make your changes, then approve again.` : 'Untick anything you don’t want, and add anything missing.'}
           </p>
-          <Checklist rooms={state.rooms!} mode="edit" busy={busy} onChange={(change: Change) => run(() => api(`${base}/checklist`, change, 'PUT'))} />
+          <ChecklistEditor rooms={state.rooms!} draft={draft} onChange={(roomId, next) => setDraft((d) => ({ ...d, [roomId]: next }))} />
           <p className="mt-5 text-sm text-ink-soft">
             Once you approve, the checklist and photos are locked. To change it you’ll need {businessName} to agree.
           </p>
-          <Button className="mt-3" disabled={busy || !tasks} onClick={() => run(async () => { await api(`${base}/checklist/approve`, {}); window.scrollTo(0, 0) })}>
+          <Button className="mt-3" disabled={busy || !tasks} onClick={approve}>
             Approve checklist
           </Button>
           {!locked && <Button variant="secondary" className="mt-3" onClick={() => setScreen('photos')}>Back to my photos</Button>}
