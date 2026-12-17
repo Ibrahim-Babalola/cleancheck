@@ -68,6 +68,7 @@ const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt
 
 /** Returns false when the email could not be sent, so the app can say so. */
 async function sendEmail(env: Env, to: string, subject: string, message: string, link: string) {
+  if (!to) return false
   if (!env.RESEND_API_KEY) {
     // No email provider yet: the link is readable only in the Worker logs.
     console.log(`EMAIL NOT SENT (no RESEND_API_KEY). To: ${to}. ${subject}: ${link}`)
@@ -188,7 +189,7 @@ async function api(req: Request, env: Env): Promise<Response> {
     if (!row) return fail(404, 'This link is not valid. Use the newest email you received.')
     if (req.method === 'POST' && linkRoute[2]) {
       await limit(env, `renew:${linkRoute[1]}`, 1, DAY)
-      const sent = await sendEmail(env, row.owner_email, `${row.name} needs a new link`, `${row.name} (${row.email}) asked for a new photo link. Resend it from your dashboard.`, `${origin}/owner/dashboard`)
+      const sent = await sendEmail(env, row.owner_email, `${row.name} needs a new link`, `${row.name}${row.email ? ` (${row.email})` : ''} asked for a new photo link. Resend it from your dashboard.`, `${origin}/owner/dashboard`)
       return json({ sent })
     }
     return json({ clientName: row.name, businessName: row.business_name, expired: row.link_expires_at < Date.now() })
@@ -291,7 +292,8 @@ async function api(req: Request, env: Env): Promise<Response> {
       ;({ id, email: to } = row)
     } else {
       id = crypto.randomUUID()
-      to = email(body)
+      // Email is optional: without one the owner shares the link themselves.
+      to = String(body.email ?? '').trim() ? email(body) : ''
       // The plan limit is checked in the same statement as the insert.
       const { limit: max, since } = allowance(owner.plan)
       const added = await env.DB.prepare(

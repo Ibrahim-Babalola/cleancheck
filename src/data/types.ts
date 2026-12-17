@@ -4,6 +4,7 @@ export interface Client {
   id: string
   name: string
   email: string
+  hasEmail?: boolean
   status: ClientStatus
   activity: string
 }

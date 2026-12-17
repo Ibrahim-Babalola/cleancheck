@@ -4,6 +4,7 @@ import { MobileScreen } from '../../components/layout/MobileScreen'
 import { ScreenHeader } from '../../components/layout/ScreenHeader'
 import { Button } from '../../components/ui/Button'
 import { Card, Notice } from '../../components/ui/Card'
+import { ShareLink } from '../../components/ui/ShareLink'
 import { PhotoSlots } from '../../components/ui/PhotoSlots'
 import { api } from '../../lib/api'
 import { uploadPhoto } from '../../lib/compressImage'
@@ -34,6 +35,7 @@ export default function ClientPage() {
   const [tab, setTab] = useState<(typeof tabs)[number]>('Before')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const [share, setShare] = useState<{ link: string; emailed: boolean }>()
   const client = clients?.find((c) => c.id === clientId)
 
   const reload = useCallback(() => api<Job>(`${base}/job`).then(setJob), [base])
@@ -63,12 +65,12 @@ export default function ClientPage() {
     run(async () => {
       await saving.current
       const { emailSent, link } = await api<{ emailSent: boolean; link: string }>(`${base}/send-review`, {})
-      setMessage(emailSent ? 'Sent to the client for approval.' : `Email didn’t send. Share this link yourself: ${link}`)
+      setShare({ link, emailed: emailSent })
     })
   const resend = () =>
     run(async () => {
       const { emailSent, link } = await api<Invite>(`${base}/resend`, {})
-      setMessage(emailSent ? 'New link emailed.' : `Email didn’t send. Share this link yourself: ${link}`)
+      setShare({ link, emailed: emailSent })
     })
 
   const selected = job?.checklist?.flatMap((room) => room.items.filter((i) => i.selected)) ?? []
@@ -86,6 +88,8 @@ export default function ClientPage() {
       <p className="mt-2 text-sm text-ink-soft">{client ? `${client.email} · ${client.activity}` : clientsError || 'Loading…'}</p>
       {message && <p role="status" className="mt-2 select-all break-all text-sm">{message}</p>}
 
+      {share && tab !== 'After' && <ShareLink key={share.link} {...share} hasEmail={!!client?.hasEmail} />}
+
       {job?.changeState === 'requested' && (
         <Notice className="mt-3 text-sm">
           <p className="font-semibold">Change requested</p>
@@ -100,7 +104,7 @@ export default function ClientPage() {
       {job && !job.approvedAt && (
         <Card className="mt-4 p-4 text-sm">
           <p>Photos and the checklist appear here once the client approves.</p>
-          <Button variant="secondary" className="mt-3" disabled={busy} onClick={resend}>Resend client link</Button>
+          <Button variant="secondary" className="mt-3" disabled={busy} onClick={resend}>{client?.hasEmail ? 'Resend client link' : 'Get a new client link'}</Button>
         </Card>
       )}
 
@@ -166,6 +170,7 @@ export default function ClientPage() {
               <Button className="mt-5" disabled={busy || done < selected.length || job.changeState === 'accepted' || !job.rooms.some((r) => r.after.length)} onClick={sendReview}>
                 {job.reviewSentAt ? 'Send to client again' : 'Send to client for approval'}
               </Button>
+              {share && <ShareLink key={share.link} {...share} hasEmail={!!client?.hasEmail} />}
               <p className="mt-2 text-center text-xs text-ink-soft">
                 {job.reviewedAt ? 'The client has reviewed. See the Checklist tab.' : job.reviewSentAt ? 'Waiting for the client’s review.' : 'Needs every task ticked and at least one after photo.'}
               </p>

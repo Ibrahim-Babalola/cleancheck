@@ -4,28 +4,20 @@ import { api, formValues } from '../../lib/api'
 export interface Invite { id: string; emailSent: boolean; link: string }
 
 /** Shared by the Add client page and pop-up. */
-export function useInvite(onDone: () => void) {
+export function useInvite() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [unsent, setUnsent] = useState('')
+  const [sent, setSent] = useState<{ link: string; emailed: boolean; hasEmail: boolean }>()
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setError('')
     setBusy(true)
-    api<Invite>('/clients', formValues(event.currentTarget)).then(
-      ({ emailSent, link }) => (emailSent ? onDone() : setUnsent(link)),
+    const values = formValues(event.currentTarget)
+    api<Invite>('/clients', values).then(
+      ({ emailSent, link }) => setSent({ link, emailed: emailSent, hasEmail: !!values.email.trim() }),
       (e: Error) => { setError(e.message); setBusy(false) },
     )
   }
-  return { submit, error, busy, unsent }
-}
-
-export function UnsentLink({ link }: { link: string }) {
-  return (
-    <div role="status" className="mt-5 text-sm leading-5">
-      <p>The client was added, but the email didn’t send. Copy this link and send it to them yourself:</p>
-      <p className="mt-2 select-all break-all rounded-xl bg-primary-soft p-3">{link}</p>
-    </div>
-  )
+  return { submit, error, busy, sent }
 }
