@@ -2,9 +2,10 @@ import { useCallback, useEffect, useState } from 'react'
 import type { Client, ClientStatus } from '../../data/types'
 import { api } from '../../lib/api'
 
-interface Row { id: string; name: string; email: string; status: ClientStatus; linkSentAt: number | null }
+interface Row { id: string; name: string; email: string; status: ClientStatus; linkSentAt: number | null; submittedAt: number | null }
 
-function activity({ linkSentAt }: Row) {
+function activity({ linkSentAt, submittedAt }: Row) {
+  if (submittedAt) return 'Photos received'
   if (!linkSentAt) return 'Link not emailed yet'
   const days = Math.floor((Date.now() - linkSentAt) / 86_400_000)
   return `Link sent ${days === 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`}`

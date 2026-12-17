@@ -1,6 +1,7 @@
-import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { useParams } from 'react-router-dom'
 import { MobileScreen } from '../../components/layout/MobileScreen'
+import { ScreenHeader } from '../../components/layout/ScreenHeader'
 import { Button } from '../../components/ui/Button'
 import { api } from '../../lib/api'
 import type { Invite } from './useInvite'
@@ -10,6 +11,10 @@ export default function ClientPage() {
   const { clientId } = useParams()
   const { clients, error } = useClients()
   const [message, setMessage] = useState('')
+  const [rooms, setRooms] = useState<{ id: string; name: string; photos: string[] }[]>([])
+  useEffect(() => {
+    api<{ rooms: typeof rooms }>(`/clients/${clientId}/rooms`).then((data) => setRooms(data.rooms), () => {})
+  }, [clientId])
   const client = clients?.find((c) => c.id === clientId)
 
   const resend = () =>
@@ -20,12 +25,21 @@ export default function ClientPage() {
 
   return (
     <MobileScreen>
-      <Link to="/owner/dashboard" className="text-sm font-semibold text-brand">Back to clients</Link>
+      <ScreenHeader title={client?.name ?? 'Client'} backTo="/owner/dashboard" />
       {client ? (
         <>
-          <h1 className="mt-6 text-[26px] font-bold leading-8">{client.name}</h1>
-          <p className="text-sm text-ink-soft">{client.email}</p>
-          <p className="mt-4 text-[15px]">{client.activity}. Waiting for their photos.</p>
+          <p className="mt-2 text-sm text-ink-soft">{client.email}</p>
+          <p className="mt-4 text-[15px]">{client.activity}{rooms.some((r) => r.photos.length) ? '.' : '. Waiting for their photos.'}</p>
+          {rooms.map((room) => (
+            <section key={room.id} className="mt-4">
+              <h2 className="text-[15px] font-semibold">{room.name}</h2>
+              <div className="mt-2 grid grid-cols-3 gap-2">
+                {room.photos.map((id) => (
+                  <img key={id} src={`/api/clients/${clientId}/photos/${id}`} alt={room.name} className="h-24 w-full rounded-[10px] object-cover" />
+                ))}
+              </div>
+            </section>
+          ))}
           <Button className="mt-6" onClick={resend}>Resend client link</Button>
           {message && <p role="status" className="mt-3 select-all break-all text-sm">{message}</p>}
         </>

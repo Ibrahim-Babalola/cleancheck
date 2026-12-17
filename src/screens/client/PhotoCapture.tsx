@@ -1,89 +1,123 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Grow, MobileScreen } from '../../components/layout/MobileScreen'
-import { Divider } from '../../components/layout/Section'
+import { useCallback, useEffect, useState, type ChangeEvent } from 'react'
+import { useParams } from 'react-router-dom'
+import { Grow, MobileScreen, stickyTitle } from '../../components/layout/MobileScreen'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
-import { AddPhotoButton, PhotoPlaceholder } from '../../components/ui/PhotoTile'
-import { ProgressSegments } from '../../components/ui/ProgressSegments'
-import { StatusChip } from '../../components/ui/StatusChip'
+import { CameraIcon, CloseIcon } from '../../components/ui/Icons'
 import { TextField } from '../../components/ui/TextField'
 import { business } from '../../data/mockData'
+import { api } from '../../lib/api'
+import { compressImage } from '../../lib/compressImage'
 
-interface SavedRoom {
-  name: string
-  photos: number
-}
+interface Room { id: string; name: string; photos: string[] }
+const MAX = 3
 
 export default function PhotoCapture({ businessName = business.name }: { businessName?: string }) {
-  const navigate = useNavigate()
-  const [rooms, setRooms] = useState<SavedRoom[]>([
-    { name: 'Living room', photos: 3 },
-    { name: 'Bedroom 1', photos: 2 },
-  ])
-  const [roomName, setRoomName] = useState('Kitchen')
-  const [photos, setPhotos] = useState(3)
+  const { token } = useParams()
+  const base = `/client-link/${token}`
+  const [rooms, setRooms] = useState<Room[]>([])
+  const [name, setName] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [sent, setSent] = useState(false)
 
-  const saveRoom = () => {
-    if (!roomName.trim()) return
-    setRooms((current) => [...current, { name: roomName.trim(), photos }])
-    setRoomName('')
-    setPhotos(0)
+  const reload = useCallback(async () => setRooms((await api<{ rooms: Room[] }>(`${base}/rooms`)).rooms), [base])
+
+  /** Runs one change, then refreshes the list from the server. */
+  const run = async (work: () => Promise<unknown>) => {
+    setBusy(true)
+    setError('')
+    try {
+      await work()
+    } catch (e) {
+      setError((e as Error).message)
+    }
+    await reload().catch(() => {})
+    setBusy(false)
+  }
+  useEffect(() => {
+    if (token) reload().catch((e: Error) => setError(e.message))
+  }, [token, reload])
+
+  const addPhoto = (roomId: string) => (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    void run(async () => {
+      const res = await fetch(`/api${base}/rooms/${roomId}/photos`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'image/jpeg' },
+        body: await compressImage(file),
+      }).catch(() => null)
+      if (!res?.ok) throw new Error((await res?.json().catch(() => null))?.error ?? 'The photo didn’t upload. Try again.')
+    })
   }
 
-  const roomCount = rooms.length + (roomName.trim() && photos > 0 ? 1 : 0)
+  const count = rooms.filter((room) => room.photos.length).length
 
   return (
     <MobileScreen>
-      <p className="text-[13px] leading-[18px] text-ink-soft">{businessName}</p>
-      <h1 className="mt-0.5 text-[26px] font-bold leading-8">Photograph your space</h1>
-
-      <div className="mt-4">
-        <ProgressSegments total={3} filled={1} />
+      <div className={stickyTitle}>
+        <p className="text-[13px] leading-[18px] text-ink-soft">{businessName}</p>
+        <h1 className="text-[26px] font-bold leading-8">{sent ? 'Photos sent' : 'Photograph your space'}</h1>
       </div>
-      <p className="mt-2 text-[13px] font-semibold leading-4 text-brand">Step 1 of 3 · Photos</p>
-      <p className="mt-3.5 text-sm leading-5 text-ink-soft">
-        Take 2–3 photos of each room. Name the room, then add the next one when you’re done.
-      </p>
 
-      <Card className="mt-5 px-4 py-3">
-        <p className="text-[13px] font-semibold leading-4 text-ink-soft">Rooms added</p>
-        <div className="mt-1.5">
-          {rooms.map((room, index) => (
-            <div key={`${room.name}-${index}`}>
-              {index > 0 && <Divider />}
-              <div className="flex items-center justify-between py-2.5">
-                <p className="text-[15px] leading-5">{room.name}</p>
-                <StatusChip label={`${room.photos} photos`} tone="success" />
+      {sent ? (
+        <>
+          <p className="mt-4 text-[15px]">{businessName} can now see your photos. We’re still building the checklist step.</p>
+          <Button variant="secondary" className="mt-6" onClick={() => setSent(false)}>Back to my photos</Button>
+        </>
+      ) : (
+        <>
+          <p className="mt-2 text-sm leading-5 text-ink-soft">Name a room, then take up to {MAX} photos of it.</p>
+
+          {rooms.map((room) => (
+            <Card key={room.id} className="mt-3.5 p-4">
+              <div className="flex justify-between gap-3">
+                <h2 className="text-[15px] font-semibold">{room.name}</h2>
+                <span className="shrink-0 text-[13px] text-ink-soft">{room.photos.length} of {MAX}</span>
               </div>
-            </div>
+              <div className="mt-3 grid grid-cols-3 gap-2">
+                {room.photos.map((id, index) => (
+                  <div key={id} className="relative">
+                    <img src={`/api${base}/photos/${id}`} alt={`${room.name}, photo ${index + 1}`} className="h-24 w-full rounded-[10px] object-cover" />
+                    <button type="button" aria-label="Remove photo" disabled={busy} onClick={() => run(() => api(`${base}/photos/${id}`, {}, 'DELETE'))} className="absolute right-1 top-1 flex size-7 items-center justify-center rounded-full bg-surface">
+                      <CloseIcon className="size-4" />
+                    </button>
+                  </div>
+                ))}
+                {room.photos.length < MAX && (
+                  <label className="flex h-24 cursor-pointer flex-col items-center justify-center gap-1 rounded-[10px] border-[1.5px] border-dashed border-primary bg-primary-soft">
+                    <CameraIcon className="h-5 w-[26px]" />
+                    <span className="text-[11px] font-semibold text-brand">{busy ? 'Wait…' : 'Add'}</span>
+                    <input type="file" accept="image/*" capture="environment" className="sr-only" disabled={busy} onChange={addPhoto(room.id)} />
+                  </label>
+                )}
+              </div>
+            </Card>
           ))}
-        </div>
-      </Card>
 
-      <Card className="mt-3.5 flex flex-col gap-3.5 p-4">
-        <p className="text-[13px] font-semibold leading-4 text-brand">Room {rooms.length + 1}</p>
-        <TextField label="Room name" value={roomName} onChange={(event) => setRoomName(event.target.value)} placeholder="e.g. Kitchen" />
-        <div className="flex items-center justify-between text-[13px] leading-4 text-ink-soft">
-          <span className="font-medium">Photos</span>
-          <span>{photos} taken</span>
-        </div>
-        <div className="flex gap-2">
-          {Array.from({ length: Math.min(photos, 3) }, (_, index) => (
-            <PhotoPlaceholder key={index} label={`Photo ${index + 1}`} className="h-[72px]" />
-          ))}
-          <AddPhotoButton className="h-[72px]" iconClassName="h-5 w-[26px]" onClick={() => setPhotos((count) => count + 1)} />
-        </div>
-      </Card>
+          <form
+            className="mt-4 flex flex-col gap-3"
+            onSubmit={(event) => {
+              event.preventDefault()
+              void run(async () => {
+                await api(`${base}/rooms`, { name })
+                setName('')
+              })
+            }}
+          >
+            <TextField label="Room name" value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Kitchen" required maxLength={60} />
+            <Button type="submit" variant="secondary" disabled={busy}>Add room</Button>
+          </form>
 
-      <Button variant="secondary" className="mt-3.5" onClick={saveRoom}>
-        Save room and add next room
-      </Button>
-
-      <Grow />
-      <Button className="mt-5" onClick={() => navigate('/client/processing')}>
-        Process photos ({roomCount} rooms)
-      </Button>
+          {error && <p role="alert" className="mt-3 text-sm text-warning">{error}</p>}
+          <Grow />
+          <Button className="mt-5" disabled={busy || !count} onClick={() => run(async () => { await api(`${base}/submit`, {}); setSent(true) })}>
+            Send photos ({count} {count === 1 ? 'room' : 'rooms'})
+          </Button>
+        </>
+      )}
     </MobileScreen>
   )
 }

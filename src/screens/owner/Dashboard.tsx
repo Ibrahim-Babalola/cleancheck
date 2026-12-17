@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { OwnerDesktopShell } from '../../components/layout/DesktopShell'
-import { MobileScreen } from '../../components/layout/MobileScreen'
+import { Grow, MobileScreen, stickyTitle } from '../../components/layout/MobileScreen'
 import { SectionHeader } from '../../components/layout/Section'
 import { Button } from '../../components/ui/Button'
 import { Card, Notice } from '../../components/ui/Card'
@@ -47,7 +47,7 @@ function MobileDashboard({ emailConfirmed }: { emailConfirmed: boolean }) {
 
   return (
     <MobileScreen>
-      <div className="flex items-center justify-between">
+      <div className={`flex items-center justify-between ${stickyTitle}`}>
         <div className="flex flex-col gap-0.5">
           <p className="text-[13px] leading-[18px] text-ink-soft">{owner?.businessName}</p>
           <h1 className="text-[28px] font-bold leading-[34px]">Clients</h1>
@@ -103,6 +103,7 @@ function MobileDashboard({ emailConfirmed }: { emailConfirmed: boolean }) {
           </Card>
         </>
       )}
+      <Grow />
       <button type="button" onClick={logOut} className="mt-8 self-center text-sm font-medium text-ink-soft">Log out</button>
     </MobileScreen>
   )

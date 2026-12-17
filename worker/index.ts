@@ -1,3 +1,5 @@
+import { clientPhotos, listRooms, photoResponse } from './photos'
+
 interface Env {
   DB: D1Database
   ASSETS: Fetcher
@@ -119,11 +121,13 @@ async function api(req: Request, env: Env): Promise<Response> {
   const ip = req.headers.get('CF-Connecting-IP') ?? 'local'
 
   let body: Record<string, unknown> = {}
+  // Photos arrive as raw JPEG. Like JSON, another site cannot send that without permission.
+  const isPhoto = req.method === 'POST' && /^\/api\/client-link\/[a-f0-9]{64}\/rooms\/[\w-]+\/photos$/.test(url.pathname)
   if (req.method !== 'GET') {
     // Blocks cross-site form posts.
     const from = req.headers.get('Origin')
-    if ((from && from !== origin) || !req.headers.get('Content-Type')?.startsWith('application/json')) fail(403, 'Request not allowed.')
-    body = (await req.json().catch(() => ({}))) as Record<string, unknown>
+    if ((from && from !== origin) || !req.headers.get('Content-Type')?.startsWith(isPhoto ? 'image/jpeg' : 'application/json')) fail(403, 'Request not allowed.')
+    if (!url.pathname.startsWith('/api/client-link/')) body = (await req.json().catch(() => ({}))) as Record<string, unknown>
   }
 
   if (route === 'POST /auth/sign-up') {
@@ -182,7 +186,22 @@ async function api(req: Request, env: Env): Promise<Response> {
     return json({ clientName: row.name, businessName: row.business_name, expired: row.link_expires_at < Date.now() })
   }
 
+  const files = url.pathname.match(/^\/api\/client-link\/([a-f0-9]{64})(\/(?:rooms|photos|submit).*)$/)
+  if (files) {
+    const client = await env.DB.prepare('SELECT id FROM clients WHERE link_token_hash = ? AND link_expires_at > ?')
+      .bind(await sha256(files[1]), Date.now()).first<{ id: string }>()
+    if (!client) return fail(410, 'This link has expired. Ask for a new one.')
+    return clientPhotos(req, env.DB, client.id, files[2])
+  }
+
   const owner = await requireOwner(env, req)
+
+  const ownerFiles = url.pathname.match(/^\/api\/clients\/([\w-]+)\/(rooms|photos\/([\w-]+))$/)
+  if (req.method === 'GET' && ownerFiles) {
+    const mine = await env.DB.prepare('SELECT id FROM clients WHERE id = ? AND owner_id = ?').bind(ownerFiles[1], owner.id).first()
+    if (!mine) return fail(404, 'Client not found.')
+    return ownerFiles[3] ? photoResponse(env.DB, ownerFiles[3], ownerFiles[1]) : json({ rooms: await listRooms(env.DB, ownerFiles[1]) })
+  }
 
   if (route === 'GET /me') return json({ owner: publicOwner(owner) })
 
@@ -205,7 +224,7 @@ async function api(req: Request, env: Env): Promise<Response> {
 
   if (route === 'GET /clients') {
     const { results } = await env.DB.prepare(
-      'SELECT id, name, email, status, link_sent_at AS linkSentAt, created_at AS createdAt FROM clients WHERE owner_id = ? ORDER BY created_at DESC',
+      'SELECT id, name, email, status, link_sent_at AS linkSentAt, photos_submitted_at AS submittedAt, created_at AS createdAt FROM clients WHERE owner_id = ? ORDER BY created_at DESC',
     ).bind(owner.id).all()
     return json({ clients: results })
   }

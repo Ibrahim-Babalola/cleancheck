@@ -14,7 +14,7 @@ export function ScreenHeader({ title, trailing, backTo }: ScreenHeaderProps) {
   const navigate = useNavigate()
 
   return (
-    <header className="flex w-full items-center gap-3.5">
+    <header className="flex w-full items-center gap-3.5 max-lg:sticky max-lg:top-14 max-lg:z-10 max-lg:-mx-6 max-lg:w-auto max-lg:bg-page max-lg:px-6 max-lg:py-3">
       <button
         type="button"
         aria-label="Go back"
