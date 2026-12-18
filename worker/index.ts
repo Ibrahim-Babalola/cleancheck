@@ -13,6 +13,7 @@ interface Env {
   ASSETS: Fetcher
   RESEND_API_KEY?: string
   EMAIL_FROM?: string
+  EMAIL_REPLY_TO?: string
 }
 interface Owner {
   id: string; plan: string; name: string; email: string; password_hash: string; password_salt: string
@@ -79,6 +80,7 @@ async function sendEmail(env: Env, to: string, subject: string, message: string,
     headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       from: env.EMAIL_FROM || 'CleanCheck <onboarding@resend.dev>',
+      ...(env.EMAIL_REPLY_TO ? { reply_to: env.EMAIL_REPLY_TO } : {}),
       to: [to],
       subject,
       html: `<p>${escapeHtml(message)}</p><p><a href="${link}">${link}</a></p>`,
@@ -258,10 +260,15 @@ async function api(req: Request, env: Env): Promise<Response> {
 
   if (route === 'PUT /business') {
     const business = text(body, 'businessName', 'your business name')
-    const link = text(body, 'googleReviewUrl', 'your Google review link', 500)
-    const parsed = URL.canParse(link) ? new URL(link) : null
-    if (parsed?.protocol !== 'https:' || !/(^|\.)(g\.page|google\.[a-z.]+|goo\.gl)$/.test(parsed.hostname)) {
-      fail(400, 'Enter a Google review link, such as https://g.page/r/…')
+    // Optional. A bare domain such as g.page/r/abc is accepted and gets https:// added.
+    const typed = typeof body.googleReviewUrl === 'string' ? body.googleReviewUrl.trim().slice(0, 500) : ''
+    let link: string | null = null
+    if (typed) {
+      const parsed = URL.canParse(/^https?:\/\//i.test(typed) ? typed : `https://${typed}`) ? new URL(/^https?:\/\//i.test(typed) ? typed : `https://${typed}`) : null
+      if (!parsed || parsed.protocol !== 'https:' || !/(^|\.)(g\.page|google\.[a-z.]+|goo\.gl)$/.test(parsed.hostname)) {
+        fail(400, 'Enter a Google review link, such as g.page/r/…')
+      }
+      link = parsed!.href
     }
     await env.DB.prepare('UPDATE owners SET business_name = ?, google_review_url = ? WHERE id = ?').bind(business, link, owner.id).run()
     return json({ ok: true })

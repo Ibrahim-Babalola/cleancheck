@@ -37,7 +37,7 @@ export default function Settings() {
         }}
       >
         <TextField label="Business name" name="businessName" defaultValue={owner.businessName ?? ''} required />
-        <TextField label="Google review link" name="googleReviewUrl" defaultValue={owner.googleReviewUrl ?? ''} required />
+        <TextField label="Google review link (optional)" name="googleReviewUrl" defaultValue={owner.googleReviewUrl ?? ''} placeholder="g.page/r/…" autoCapitalize="none" />
         <Button type="submit">Save changes</Button>
         {saved && <p role="status" className="text-sm">{saved}</p>}
       </form>

@@ -19,7 +19,7 @@ export default function Onboarding() {
 
       <h1 className="mt-7 text-[26px] font-bold leading-8">Set up your business</h1>
       <p className="mt-2 text-[15px] leading-[22px] text-ink-soft">
-        Clients will see your business name, and we’ll ask them for a Google review after each job.
+        Clients will see your business name, and if you add a Google review link, we’ll ask them for a review after each job.
       </p>
 
       <form
@@ -36,10 +36,10 @@ export default function Onboarding() {
       >
         <TextField label="Business name" name="businessName" defaultValue={owner?.businessName ?? ''} placeholder="Sparkle Home Cleaning" required />
         <div className="flex flex-col gap-2">
-          <TextField label="Google review link" name="googleReviewUrl" defaultValue={owner?.googleReviewUrl ?? ''} type="url" placeholder="https://g.page/r/…" required />
+          <TextField label="Google review link (optional)" name="googleReviewUrl" defaultValue={owner?.googleReviewUrl ?? ''} placeholder="g.page/r/…" autoCapitalize="none" />
           <p className="text-[13px] leading-[18px] text-ink-soft">
             This is the link clients use to leave you a review. You can find it in your Google Business Profile under
-            “Ask for reviews”.
+            “Ask for reviews”. You can skip this and add it later in Settings.
           </p>
           <a href="#where" className="mt-1 text-sm font-semibold leading-[18px] text-brand">
             Where do I find this?
