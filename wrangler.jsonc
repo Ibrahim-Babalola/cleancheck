@@ -11,6 +11,7 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "cleancheck-db", "database_id": "70c6c706-2eb1-4fdf-99bd-0f0481ce549b", "migrations_dir": "migrations" }
   ],
+  "triggers": { "crons": ["0 3 * * *"] },
   "observability": { "enabled": true },
   "keep_vars": true
 }

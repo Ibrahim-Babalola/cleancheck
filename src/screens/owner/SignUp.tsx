@@ -41,6 +41,7 @@ export default function SignUp() {
         <TextField label="Email" name="email" required type="email" placeholder="you@yourbusiness.com" autoComplete="email" />
         <TextField label="Password" name="password" required minLength={8} type="password" placeholder="At least 8 characters" autoComplete="new-password" />
         {error && <p role="alert" className="text-sm text-warning">{error}</p>}
+        <p className="text-[13px] leading-[18px] text-ink-soft">By creating an account you agree to our <Link to="/privacy" className="font-semibold text-brand">Privacy Policy</Link>.</p>
         <Button disabled={busy} type="submit" className="mt-2">
           Create account
         </Button>

@@ -36,7 +36,7 @@ export default function Login() {
         <TextField label="Email" name="email" required type="email" placeholder="you@yourbusiness.com" autoComplete="email" />
         <TextField label="Password" name="password" required type="password" placeholder="••••••••••" autoComplete="current-password" />
         <div className="flex justify-end">
-          <Link to="/owner/login" className="text-sm font-medium leading-5 text-brand">
+          <Link to="/owner/forgot-password" className="text-sm font-medium leading-5 text-brand">
             Forgot password?
           </Link>
         </div>

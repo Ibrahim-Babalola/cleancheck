@@ -152,7 +152,7 @@ export default function PhotoCapture({ businessName = business.name }: { busines
         </>
       ) : (
         <>
-          <p className="mt-2 text-sm leading-5 text-ink-soft">Name a room, then take up to 3 photos of it.</p>
+          <p className="mt-2 text-sm leading-5 text-ink-soft">Name a room, then take up to 3 photos of it. <a href="/privacy" target="_blank" rel="noreferrer" className="font-semibold text-brand">How we protect your photos</a></p>
           {photoCards}
           <form className="mt-4 flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); void run(async () => { await api(`${base}/rooms`, { name }); setName('') }) }}>
             <TextField label="Room name" value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Kitchen" required maxLength={60} />

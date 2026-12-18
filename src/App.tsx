@@ -13,6 +13,8 @@ import { RequireOwner } from './lib/session'
 import { useIsDesktop } from './lib/useMediaQuery'
 import ClientEntry from './screens/client/ClientEntry'
 import Settings from './screens/owner/Settings'
+import ForgotPassword, { ResetPassword } from './screens/owner/ForgotPassword'
+import Privacy from './screens/Privacy'
 import ClientPage from './screens/owner/ClientPage'
 import AddClient from './screens/owner/AddClient'
 import ChangeRequest from './screens/owner/ChangeRequest'
@@ -46,6 +48,9 @@ export default function App() {
 
       <Route path="/owner/login" element={<Login />} />
       <Route path="/owner/sign-up" element={<SignUp />} />
+      <Route path="/owner/forgot-password" element={<ForgotPassword />} />
+      <Route path="/owner/reset-password" element={<ResetPassword />} />
+      <Route path="/privacy" element={<Privacy />} />
       <Route path="/owner/confirm-email" element={<ConfirmEmail />} />
       <Route element={<RequireOwner />}>
         <Route path="/owner/onboarding" element={<Onboarding />} />

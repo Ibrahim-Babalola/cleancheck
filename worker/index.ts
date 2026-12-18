@@ -4,6 +4,7 @@ import { generateChecklist, readChecklist, saveChecklist } from './checklist'
 import { clientChecklist, clientReview, ownerJob, readState } from './job'
 
 import { allowance, usage } from './plans'
+import { purgeFinished } from './purge'
 
 interface Env {
   ANTHROPIC_API_KEY?: string
@@ -166,6 +167,37 @@ async function api(req: Request, env: Env): Promise<Response> {
     return json({ owner: publicOwner(owner!) }, 200, await startSession(env, owner!.id, secure))
   }
 
+  if (route === 'POST /auth/forgot') {
+    const address = email(body)
+    await limit(env, `forgot:${ip}`, 10, 60 * 60_000)
+    await limit(env, `forgot:${address}`, 3, 60 * 60_000)
+    const row = await env.DB.prepare('SELECT id FROM owners WHERE email = ?').bind(address).first<{ id: string }>()
+    if (row) {
+      const token = randomToken()
+      await env.DB.prepare('INSERT INTO password_resets VALUES (?, ?, ?)').bind(await sha256(token), row.id, Date.now() + 60 * 60_000).run()
+      await sendEmail(env, address, 'Reset your CleanCheck password', 'Use this link to choose a new password. It works for 1 hour. If you didn’t ask for it, ignore this email.', `${origin}/owner/reset-password?token=${token}`)
+    }
+    // The same answer either way, so nobody can use this to find out who has an account.
+    return json({ ok: true })
+  }
+
+  if (route === 'POST /auth/reset') {
+    const password = typeof body.password === 'string' ? body.password : ''
+    if (password.length < 8 || password.length > 200) fail(400, 'Use a password of at least 8 characters.')
+    const hash = await sha256(String(body.token ?? ''))
+    const row = await env.DB.prepare('SELECT owner_id FROM password_resets WHERE token_hash = ? AND expires_at > ?').bind(hash, Date.now()).first<{ owner_id: string }>()
+    if (!row) fail(400, 'This reset link has expired. Ask for a new one.')
+    const salt = randomToken()
+    await env.DB.batch([
+      // Being able to open the email also confirms it. All other logins are signed out.
+      env.DB.prepare('UPDATE owners SET password_hash = ?, password_salt = ?, email_confirmed_at = COALESCE(email_confirmed_at, ?) WHERE id = ?')
+        .bind(await hashPassword(password, salt), salt, Date.now(), row!.owner_id),
+      env.DB.prepare('DELETE FROM sessions WHERE owner_id = ?').bind(row!.owner_id),
+      env.DB.prepare('DELETE FROM password_resets WHERE owner_id = ?').bind(row!.owner_id),
+    ])
+    return json({ ok: true })
+  }
+
   if (route === 'POST /auth/logout') {
     const token = sessionToken(req)
     if (token) await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256(token)).run()
@@ -229,6 +261,7 @@ async function api(req: Request, env: Env): Promise<Response> {
   if (req.method === 'POST' && signOff) {
     const client = await env.DB.prepare('SELECT email FROM clients WHERE id = ? AND owner_id = ?').bind(signOff[1], owner.id).first<{ email: string }>()
     if (!client) return fail(404, 'Client not found.')
+    if ((await env.DB.prepare('SELECT purged_at FROM clients WHERE id = ?').bind(signOff[1]).first<{ purged_at: number | null }>())!.purged_at) return fail(409, 'This job’s data has been deleted.')
     const state = await readState(env.DB, signOff[1])
     const rooms = await readChecklist(env.DB, signOff[1])
     if (!state.approved_at || state.change_state === 'accepted' || !rooms) return fail(409, 'The client has to approve the checklist first.')
@@ -285,6 +318,7 @@ async function api(req: Request, env: Env): Promise<Response> {
   if (req.method === 'POST' && (route === 'POST /clients' || resend)) {
     if (!owner.email_confirmed_at) fail(403, 'Confirm your email to add clients.')
     if (!owner.business_name) fail(403, 'Finish setting up your business first.')
+    if (resend && (await env.DB.prepare('SELECT purged_at FROM clients WHERE id = ?').bind(resend[1]).first<{ purged_at: number | null }>())?.purged_at) fail(409, 'This job’s data has been deleted.')
     await limit(env, `invite:${owner.id}`, 30, 60 * 60_000)
     const token = randomToken()
     const hash = await sha256(token)
@@ -318,6 +352,9 @@ async function api(req: Request, env: Env): Promise<Response> {
 }
 
 export default {
+  async scheduled(_event: ScheduledController, env: Env) {
+    console.log(`Purged ${await purgeFinished(env.DB)} finished job(s)`)
+  },
   async fetch(req: Request, env: Env) {
     if (!new URL(req.url).pathname.startsWith('/api/')) return env.ASSETS.fetch(req)
     try {
